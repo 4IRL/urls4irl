@@ -760,7 +760,6 @@ def test_main_missing_job_or_status_without_summary_errors(argv, monkeypatch):
     THEN argparse exits with code 2 and never sends a message.
     """
     monkeypatch.setenv("PRODUCTION", "false")
-    monkeypatch.setenv("NOTIFICATION_URL", "")
     send_spy = MagicMock(return_value=0)
     monkeypatch.setattr(notify, "send", send_spy)
 
@@ -778,7 +777,6 @@ def test_main_summary_without_remote_flags_uses_skip_defaults(monkeypatch):
     THEN the skip defaults keep _remote_glyph from raising and the run succeeds.
     """
     monkeypatch.setenv("PRODUCTION", "false")
-    monkeypatch.setenv("NOTIFICATION_URL", "")
     monkeypatch.setattr(notify, "_build_metrics_redis_client", lambda: None)
     send_spy = MagicMock(return_value=0)
     monkeypatch.setattr(notify, "send", send_spy)

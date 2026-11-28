@@ -112,7 +112,6 @@ start_heartbeat_leg_container() {
   docker exec "$name" mkdir -p /backups /app/volume/logs
   docker exec "$name" chown -R 1001:1001 /backups /app/volume
   docker exec -u 1001 "$name" bash -c 'printf "leg log line\n" > "/app/volume/logs/$(date -d yesterday +%Y-%m-%d)_daily.log"'
-  docker exec "$name" bash -c 'printf "#!/bin/bash\nexit 0\n" > /usr/bin/restricted_curl && chmod +x /usr/bin/restricted_curl'
   docker exec -u 1001 "$name" bash -c "printf 'POSTGRES_USER=bob\nPOSTGRES_PASSWORD=${db_password}\nPOSTGRES_DB=test\nPOSTGRES_HOST=db\nPOSTGRES_PORT=5432\nPRODUCTION=true\nNOTIFS_BASE_URL=http://127.0.0.1:9\nNOTIFS_KEY_DIR=/nonexistent\n' > /app/container_environment"
 }
 
@@ -297,7 +296,6 @@ printf '%s' 'test'                                        > /s/POSTGRES_DB
 printf '%s' 'bob'                                         > /s/POSTGRES_USER
 printf '%s' 'test'                                        > /s/POSTGRES_PASSWORD
 printf '%s' 'redispw'                                     > /s/REDIS_PASSWORD
-printf '%s' 'https://discord.com/api/webhooks/1/stubbed'  > /s/NOTIFICATION_URL
 printf '%s' '$S3_USER'                                 > /s/ACCESS_KEY
 printf '%s' '$S3_PASS'                                 > /s/SECRET_ACCESS_KEY
 printf '%s' '$S3_ENDPOINT'                             > /s/R2_ENDPOINT
@@ -321,8 +319,6 @@ wait_for_env_file "$PRODSIM" || {
 docker exec "$PRODSIM" mkdir -p /backups /app/volume/logs
 docker exec "$PRODSIM" chown -R 1001:1001 /backups /app/volume
 docker exec -u 1001 "$PRODSIM" bash -c 'printf "prod-sim log line\n" > "/app/volume/logs/$(date -d yesterday +%Y-%m-%d)_daily.log"'
-# Stub the Discord notifier (capture messages instead of POSTing to discord.com).
-docker exec "$PRODSIM" bash -c 'printf "#!/bin/bash\necho \"NOTIFY: \$3\" >> /tmp/notify.log\nexit 0\n" > /usr/bin/restricted_curl && chmod +x /usr/bin/restricted_curl'
 
 set +e
 docker exec -u 1001 "$PRODSIM" bash /app/daily-docker.sh

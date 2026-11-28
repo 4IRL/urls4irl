@@ -40,6 +40,22 @@ The manifest is read at the release tag's commit while the deploy checks out `ma
 
 `metrics_flush` (1m period, 5m grace) may alert once while `workflow` is recreated on a release; grace is raised only if that actually happens.
 
+## Ops lane
+
+The workflow container's alerts (metrics flush and gauge sampler failure and recovery, the daily-backup per-step failures, the nightly summary) are sent through the hub with `notifs_hub.send_message`; there is no direct Discord path left (no `restricted_curl`, no `curl` in the image, no webhook env in `workflow`). `wget` and Python stdlib HTTP remain in the image.
+
+- **Channel and route:** channel `ops`; the manifest route is `{"channel": "ops", "destinations": ["urls4irl_ops"]}`. The sender never sets `to`. Apply the route (release) before deploying the code.
+- **Idempotency keys:**
+  - flush/gauge failure and recovery: `<flag key>:<epoch token>:<failure|recovery>`, e.g. `metrics:flush:failure_notified:1800000000:failure`. The failure flag holds the outage-start epoch; the pre-deploy value `1` (or any non-decimal) is the token `legacy`.
+  - daily per-step: `daily:<JOB>:<status lowercased>:scheduled:<YYYY-MM-DD UTC>:<epoch seconds>` or `daily:<JOB>:<status lowercased>:manual:<epoch seconds>`.
+  - daily summary: `daily_summary:scheduled:<YYYY-MM-DD UTC>:<epoch seconds>` or `daily_summary:manual:<epoch seconds>`.
+- **Recovery-pending marker:** a failed recovery send writes `<flag key>:recovery_pending` (value = epoch token, TTL 6 h); each later successful run makes one retry attempt until it succeeds, the marker is dropped (below) or the TTL expires. A newer outage's recovery supersedes an older marker. On a retry whose outcome is `status_dead`, `status_partial` or `status_cancelled` the original can never change, so the marker is dropped instead of retried until the TTL.
+- **Send ledger:** every send attempt with `PRODUCTION=true` (every outcome except `skip`) also appends its `lane=ops` log line to `/app/workflow_logs/notifs-ops-sends.log`. It is unbounded (a handful of lines a week, up to about one a minute during a long hub or metrics outage) and is only read by the tally. Manual trim, e.g. after a long outage: delete the lines whose `ts` is older than 8 days.
+- **`unrouted`:** the hub holds a message with no matching route and releases it when a route appears, so the sender treats it as accepted for the failure flag and recovery marker (no flag delete, no marker write, CLI exit 0) while still logging `outcome=unrouted`. The tally counts it failed (`no_rows`) while the hub still holds it and delivered once the hub releases it. This depends on the hub's hold-unrouted setting (`DELIVERY_HOLD_UNROUTED`, on by default in prod): with it off the hub answers `422`, which stays a failure, so a missing route then costs one request and one ledger line per minute per failing job until the route is applied.
+- **At-least-once failure flag:** the flag is deleted on any non-zero send, including `timeout`, `http_5xx` and `error`, where the hub may already have stored the message. A lost response can therefore give a duplicate failure alert on the next run, and a failure the hub delivered but the client counted failed gets no recovery message for that epoch (the next epoch's recovery covers the outage).
+- **Labelled test message from prod:** `docker exec -u 1001 u4i-prod-workflow /opt/metrics-venv/bin/python /app/scripts/notify.py --job OPS_LANE_TEST --status FAILURE --detail "TEST: ops lane cutover" --trigger manual`. Locally (`PRODUCTION` unset) the same command prints `outcome=skip` and exits 0.
+- **Rollback:** revert the change and redeploy the workflow image.
+
 ## Failure meanings
 
 - 401/403 on the exchange: the OIDC identity binding does not match (workflow path, ref, environment) or `id-token: write` is missing.
