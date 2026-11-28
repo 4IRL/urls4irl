@@ -1,14 +1,18 @@
 from __future__ import annotations
 
+import importlib.util
+import json
 import os
+import sys
+import urllib.error
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
 from backend.utils.strings.metrics_strs import METRICS_REDIS
-from scripts import notify
+from scripts import flush_metrics, notify, sample_gauges
 from scripts.notify import (
-    DISCORD_CONTENT_MAX_CHARS,
     FLUSH_LAST_SUCCESS_KEY,
     GAUGE_LAST_SUCCESS_KEY,
     HEALTH_OK_GLYPH,
@@ -17,127 +21,38 @@ from scripts.notify import (
     HEALTH_UNKNOWN_GLYPH,
     MANUAL_TRIGGER_MARKER,
     MESSAGE_PREFIX,
-    RESTRICTED_CURL_BINARY,
+    RECOVERY_PENDING_TTL_SECONDS,
     STATUS_FAILURE,
     STATUS_INFO,
     STATUS_SUCCESS,
     TRIGGER_MANUAL,
+    build_daily_step_key,
+    build_daily_summary_key,
     build_message,
+    build_ops_idempotency_key,
     build_summary_message,
     clear_failure_and_should_notify_recovery,
     format_age,
     format_job_health,
     main,
     mark_failure_and_should_notify,
+    notify_job_failure,
+    notify_job_success,
     read_metrics_health,
-    resolve_notification_env,
-    sanitize_message,
+    recovery_pending_key,
     send,
 )
 
 pytestmark = pytest.mark.unit
 
 
+@pytest.fixture(autouse=True)
+def _reset_last_send_outcome(monkeypatch):
+    """Keep the ``last_send_outcome`` global from leaking between tests."""
+    monkeypatch.setattr(notify, "last_send_outcome", "")
+
+
 _FIXED_NOW_EPOCH = 1_800_000_000
-
-
-# ---------------------------------------------------------------------------
-# sanitize_message
-# ---------------------------------------------------------------------------
-
-
-def test_sanitize_message_converts_real_newline_to_escape():
-    """
-    GIVEN a two-line input separated by a real newline byte
-    WHEN sanitized
-    THEN the newline becomes the two-character backslash-n escape so it
-        survives into the JSON content payload.
-    """
-    assert sanitize_message("line one\nline two") == "line one\\nline two"
-
-
-def test_sanitize_message_replaces_double_quote_with_single():
-    """
-    GIVEN a string containing a double quote
-    WHEN sanitized
-    THEN the double quote becomes a single quote so JSON escaping is avoided.
-    """
-    assert sanitize_message('say "hi"') == "say 'hi'"
-
-
-def test_sanitize_message_replaces_backslash_before_newline_escape():
-    """
-    GIVEN a filename containing both a stray double quote and a backslash
-    WHEN sanitized
-    THEN the backslash becomes a slash and the quote a single quote, and the
-        backslash-to-slash step runs BEFORE the newline escape so the newly
-        introduced backslash-n is not re-converted.
-    """
-    assert sanitize_message('file "name\\path"') == "file 'name/path'"
-
-
-def test_sanitize_message_strips_closing_brace():
-    """
-    GIVEN a string containing a closing brace
-    WHEN sanitized
-    THEN the brace is replaced so it cannot prematurely close the manually
-        built {"content":"<raw>"} JSON object in restricted-curl.sh.
-    """
-    assert "}" not in sanitize_message("backup done}")
-
-
-def test_sanitize_message_preserves_markdown_and_special_unicode():
-    """
-    GIVEN emoji, bold markdown, a middot, and an em dash
-    WHEN sanitized
-    THEN all pass through untouched (none are JSON-special).
-    """
-    raw = "🟢 **bold** · — 📊"
-    assert sanitize_message(raw) == raw
-
-
-def test_sanitize_message_collapses_space_runs_and_strips():
-    """
-    GIVEN a string with leading/trailing whitespace and internal space runs
-    WHEN sanitized
-    THEN runs of spaces collapse to one and edges are stripped.
-    """
-    assert sanitize_message("  a    b  ") == "a b"
-
-
-def test_sanitize_message_truncates_to_max_chars():
-    """
-    GIVEN a string longer than DISCORD_CONTENT_MAX_CHARS
-    WHEN sanitized
-    THEN the result is truncated to at most DISCORD_CONTENT_MAX_CHARS.
-    """
-    raw = "a" * (DISCORD_CONTENT_MAX_CHARS + 50)
-    assert len(sanitize_message(raw)) == DISCORD_CONTENT_MAX_CHARS
-
-
-def test_sanitize_message_strips_dangling_backslash_after_truncation():
-    """
-    GIVEN a string whose sanitized form straddles the truncation boundary with
-        a backslash-n escape, leaving a lone trailing backslash at position
-        DISCORD_CONTENT_MAX_CHARS
-    WHEN sanitized
-    THEN the lone trailing backslash is stripped so it cannot escape the
-        closing quote in the JSON payload.
-    """
-    raw = "a" * (DISCORD_CONTENT_MAX_CHARS - 1) + "\n" + "b"
-    result = sanitize_message(raw)
-    assert not result.endswith("\\")
-    assert len(result) <= DISCORD_CONTENT_MAX_CHARS
-
-
-def test_sanitize_message_replaces_control_chars():
-    """
-    GIVEN a string containing a tab and a carriage return between letters
-    WHEN sanitized
-    THEN each ASCII control char becomes a space and the resulting space run
-        collapses to a single space.
-    """
-    assert sanitize_message("a\tb\rc") == "a b c"
 
 
 # ---------------------------------------------------------------------------
@@ -624,200 +539,6 @@ def test_sentinel_keys_match_metrics_redis():
 
 
 # ---------------------------------------------------------------------------
-# resolve_notification_env
-# ---------------------------------------------------------------------------
-
-
-def test_resolve_notification_env_reads_environ(monkeypatch):
-    """
-    GIVEN PRODUCTION and NOTIFICATION_URL present in os.environ
-    WHEN resolving notification env
-    THEN both are returned directly without touching the dump.
-    """
-    monkeypatch.setenv("PRODUCTION", "true")
-    monkeypatch.setenv("NOTIFICATION_URL", "https://discord.com/api/webhooks/1/abc")
-    production, notification_url = resolve_notification_env()
-    assert production == "true"
-    assert notification_url == "https://discord.com/api/webhooks/1/abc"
-
-
-def test_resolve_notification_env_dump_fallback(monkeypatch, tmp_path):
-    """
-    GIVEN env vars absent from os.environ but present in the container dump
-    WHEN resolving notification env
-    THEN they are loaded from the dump file.
-    """
-    monkeypatch.delenv("PRODUCTION", raising=False)
-    monkeypatch.delenv("NOTIFICATION_URL", raising=False)
-    dump_file = tmp_path / "container_environment"
-    dump_file.write_text(
-        "PRODUCTION=true\nNOTIFICATION_URL=https://discord.com/api/webhooks/9/xyz\n"
-    )
-    monkeypatch.setattr("scripts.notify.CONTAINER_ENVIRONMENT_FILE", str(dump_file))
-    production, notification_url = resolve_notification_env()
-    assert production == "true"
-    assert notification_url == "https://discord.com/api/webhooks/9/xyz"
-
-
-def test_resolve_notification_env_defaults_when_missing(monkeypatch, tmp_path):
-    """
-    GIVEN env vars absent and no dump file
-    WHEN resolving notification env
-    THEN both default to empty strings.
-    """
-    monkeypatch.delenv("PRODUCTION", raising=False)
-    monkeypatch.delenv("NOTIFICATION_URL", raising=False)
-    monkeypatch.setattr(
-        "scripts.notify.CONTAINER_ENVIRONMENT_FILE", str(tmp_path / "missing")
-    )
-    production, notification_url = resolve_notification_env()
-    assert production == ""
-    assert notification_url == ""
-
-
-# ---------------------------------------------------------------------------
-# send
-# ---------------------------------------------------------------------------
-
-
-def test_send_dev_mode_echoes_and_returns_zero(capsys):
-    """
-    GIVEN production != "true"
-    WHEN sending
-    THEN the message is echoed with the IGNORE prefix and 0 is returned,
-        without shelling out.
-    """
-    return_code = send("hello", production="false", notification_url="anything")
-    captured = capsys.readouterr()
-    assert "IGNORE, IN DEVELOPMENT: hello" in captured.out
-    assert return_code == 0
-
-
-def test_send_prod_mode_invokes_restricted_curl(monkeypatch):
-    """
-    GIVEN production == "true" and a webhook URL
-    WHEN sending
-    THEN restricted_curl is invoked POST-style and its returncode propagates.
-    """
-    fake_run = MagicMock(return_value=MagicMock(returncode=0))
-    monkeypatch.setattr("scripts.notify.subprocess.run", fake_run)
-    return_code = send(
-        "hi",
-        production="true",
-        notification_url="https://discord.com/api/webhooks/1/abc",
-    )
-    assert return_code == 0
-    fake_run.assert_called_once_with(
-        [
-            RESTRICTED_CURL_BINARY,
-            "POST",
-            "https://discord.com/api/webhooks/1/abc",
-            "hi",
-        ],
-        check=False,
-    )
-
-
-def test_send_prod_mode_propagates_failure(monkeypatch):
-    """
-    GIVEN restricted_curl returns a non-zero code
-    WHEN sending
-    THEN that code propagates.
-    """
-    monkeypatch.setattr(
-        "scripts.notify.subprocess.run",
-        MagicMock(return_value=MagicMock(returncode=1)),
-    )
-    assert (
-        send(
-            "hi",
-            production="true",
-            notification_url="https://discord.com/api/webhooks/1/abc",
-        )
-        == 1
-    )
-
-
-def test_send_prod_mode_empty_url_returns_one():
-    """
-    GIVEN production == "true" but no webhook URL
-    WHEN sending
-    THEN 1 is returned without raising.
-    """
-    assert send("hi", production="true", notification_url="") == 1
-
-
-def test_send_prod_mode_missing_binary_returns_one(monkeypatch, capsys):
-    """
-    GIVEN the restricted_curl binary is absent (subprocess.run raises
-        FileNotFoundError)
-    WHEN sending
-    THEN 1 is returned without raising and the failure is logged to stderr.
-    """
-    monkeypatch.setattr(
-        "scripts.notify.subprocess.run",
-        MagicMock(side_effect=FileNotFoundError("no such file")),
-    )
-    return_code = send(
-        "hi",
-        production="true",
-        notification_url="https://discord.com/api/webhooks/1/abc",
-    )
-    assert return_code == 1
-    assert "Failed to invoke" in capsys.readouterr().err
-
-
-# ---------------------------------------------------------------------------
-# transition decisions
-# ---------------------------------------------------------------------------
-
-
-def test_mark_failure_first_failure_returns_true():
-    """
-    GIVEN the failure flag was absent (SET NX succeeds)
-    WHEN marking failure
-    THEN True is returned and SET was called with nx=True.
-    """
-    redis_mock = MagicMock()
-    redis_mock.set.return_value = True
-    assert mark_failure_and_should_notify(redis_mock, "flag") is True
-    redis_mock.set.assert_called_once_with("flag", "1", nx=True)
-
-
-def test_mark_failure_repeated_failure_returns_false():
-    """
-    GIVEN the failure flag already present (SET NX returns None)
-    WHEN marking failure
-    THEN False is returned.
-    """
-    redis_mock = MagicMock()
-    redis_mock.set.return_value = None
-    assert mark_failure_and_should_notify(redis_mock, "flag") is False
-
-
-def test_clear_failure_recovery_returns_true_when_flag_cleared():
-    """
-    GIVEN the failure flag was present (DELETE returns 1)
-    WHEN clearing failure
-    THEN True is returned (emit one recovery message).
-    """
-    redis_mock = MagicMock()
-    redis_mock.delete.return_value = 1
-    assert clear_failure_and_should_notify_recovery(redis_mock, "flag") is True
-
-
-def test_clear_failure_recovery_returns_false_when_no_flag():
-    """
-    GIVEN no failure flag (DELETE returns 0)
-    WHEN clearing failure
-    THEN False is returned (no recovery message).
-    """
-    redis_mock = MagicMock()
-    redis_mock.delete.return_value = 0
-    assert clear_failure_and_should_notify_recovery(redis_mock, "flag") is False
-
-
-# ---------------------------------------------------------------------------
 # _load_env_from_container_dump
 # ---------------------------------------------------------------------------
 
@@ -911,15 +632,13 @@ def test_build_metrics_redis_client_missing_returns_none(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_main_summary_composes_both_sections_and_sanitizes(monkeypatch):
+def test_main_summary_composes_both_sections_with_real_newlines(monkeypatch):
     """
     GIVEN a --summary invocation with all-ok flags and a healthy metrics client
     WHEN main runs
     THEN the message sent contains both the backup and metrics sections joined
-        by a blank line, has no raw newline bytes, and the exit code matches.
+        by a real blank line, and the exit code matches.
     """
-    monkeypatch.setenv("PRODUCTION", "false")
-    monkeypatch.setenv("NOTIFICATION_URL", "")
 
     redis_mock = _redis_mock_for_keys(
         {
@@ -954,8 +673,23 @@ def test_main_summary_composes_both_sections_and_sanitizes(monkeypatch):
     sent_message = send_spy.call_args.args[0]
     assert "**Daily Backup — SUCCESS**" in sent_message
     assert "**Metrics — " in sent_message
-    assert "\n" not in sent_message
-    assert "\\n\\n" in sent_message
+    assert "\n\n**Metrics — " in sent_message
+    assert "\\n" not in sent_message
+    assert send_spy.call_args.kwargs["kind"] == "summary"
+    assert send_spy.call_args.kwargs["idempotency_key"] == (
+        f"daily_summary:scheduled:2027-01-15:{_FIXED_NOW_EPOCH}"
+    )
+
+
+def test_main_summary_exit_code_ignores_failed_send(monkeypatch):
+    """
+    GIVEN a --summary invocation with an all-ok backup and a failing send
+    WHEN main runs
+    THEN the exit code is still 0 (delivery never changes the summary result).
+    """
+    monkeypatch.setattr(notify, "_build_metrics_redis_client", lambda: None)
+    monkeypatch.setattr(notify, "send", MagicMock(return_value=1))
+    assert main(["--summary"]) == 0
 
 
 def test_main_summary_failure_exit_code(monkeypatch):
@@ -964,8 +698,6 @@ def test_main_summary_failure_exit_code(monkeypatch):
     WHEN main runs
     THEN the exit code is 1 (skip/health do not flip it).
     """
-    monkeypatch.setenv("PRODUCTION", "false")
-    monkeypatch.setenv("NOTIFICATION_URL", "")
     monkeypatch.setattr(notify, "_build_metrics_redis_client", lambda: None)
     monkeypatch.setattr(notify, "send", MagicMock(return_value=0))
 
@@ -993,12 +725,11 @@ def test_main_single_message_returns_send_code(monkeypatch):
     WHEN main runs
     THEN send's return code is returned and Redis is never touched.
     """
-    monkeypatch.setenv("PRODUCTION", "false")
-    monkeypatch.setenv("NOTIFICATION_URL", "")
     build_redis_spy = MagicMock()
     monkeypatch.setattr(notify, "_build_metrics_redis_client", build_redis_spy)
     send_spy = MagicMock(return_value=0)
     monkeypatch.setattr(notify, "send", send_spy)
+    monkeypatch.setattr(notify.time, "time", lambda: _FIXED_NOW_EPOCH)
 
     exit_code = main(
         ["--job", "DB_BACKUP", "--status", "SUCCESS", "--detail", "file.gz"]
@@ -1008,6 +739,10 @@ def test_main_single_message_returns_send_code(monkeypatch):
     sent_message = send_spy.call_args.args[0]
     assert "DB_BACKUP SUCCESS" in sent_message
     assert "file.gz" in sent_message
+    assert send_spy.call_args.kwargs["kind"] == "success"
+    assert send_spy.call_args.kwargs["idempotency_key"] == (
+        f"daily:DB_BACKUP:success:scheduled:2027-01-15:{_FIXED_NOW_EPOCH}"
+    )
 
 
 @pytest.mark.parametrize(
@@ -1025,7 +760,6 @@ def test_main_missing_job_or_status_without_summary_errors(argv, monkeypatch):
     THEN argparse exits with code 2 and never sends a message.
     """
     monkeypatch.setenv("PRODUCTION", "false")
-    monkeypatch.setenv("NOTIFICATION_URL", "")
     send_spy = MagicMock(return_value=0)
     monkeypatch.setattr(notify, "send", send_spy)
 
@@ -1043,7 +777,6 @@ def test_main_summary_without_remote_flags_uses_skip_defaults(monkeypatch):
     THEN the skip defaults keep _remote_glyph from raising and the run succeeds.
     """
     monkeypatch.setenv("PRODUCTION", "false")
-    monkeypatch.setenv("NOTIFICATION_URL", "")
     monkeypatch.setattr(notify, "_build_metrics_redis_client", lambda: None)
     send_spy = MagicMock(return_value=0)
     monkeypatch.setattr(notify, "send", send_spy)
@@ -1054,3 +787,558 @@ def test_main_summary_without_remote_flags_uses_skip_defaults(monkeypatch):
     send_spy.assert_called_once()
     sent_message = send_spy.call_args.args[0]
     assert f"**Daily Backup — {STATUS_SUCCESS}**" in sent_message
+
+
+# ---------------------------------------------------------------------------
+# idempotency keys
+# ---------------------------------------------------------------------------
+
+
+def test_build_ops_idempotency_key_exact_strings():
+    """
+    GIVEN a flag key, an epoch token and each valid kind
+    WHEN building keys
+    THEN they are exactly <flag key>:<token>:<kind>; any other kind raises.
+    """
+    flag = "metrics:flush:failure_notified"
+    assert build_ops_idempotency_key(flag, "1800000000", "failure") == (
+        "metrics:flush:failure_notified:1800000000:failure"
+    )
+    assert build_ops_idempotency_key(
+        "metrics:gauge:failure_notified", "legacy", "recovery"
+    ) == ("metrics:gauge:failure_notified:legacy:recovery")
+    with pytest.raises(ValueError):
+        build_ops_idempotency_key(flag, "1", "summary")
+    assert recovery_pending_key(flag) == f"{flag}:recovery_pending"
+
+
+def test_daily_keys_carry_process_epoch_and_utc_date():
+    """
+    GIVEN two runs on the same UTC date with different process epochs
+    WHEN building scheduled and manual per-step and summary keys
+    THEN each key embeds its own epoch (so two real runs never dedupe) and the
+        scheduled key also embeds the UTC date.
+    """
+    first = build_daily_step_key(
+        job="DB_BACKUP", status="FAILURE", trigger="scheduled", epoch=_FIXED_NOW_EPOCH
+    )
+    second = build_daily_step_key(
+        job="DB_BACKUP",
+        status="FAILURE",
+        trigger="scheduled",
+        epoch=_FIXED_NOW_EPOCH + 60,
+    )
+    assert first == f"daily:DB_BACKUP:failure:scheduled:2027-01-15:{_FIXED_NOW_EPOCH}"
+    assert first != second
+    assert (
+        build_daily_step_key(
+            job="DB_BACKUP", status="FAILURE", trigger="manual", epoch=_FIXED_NOW_EPOCH
+        )
+        == f"daily:DB_BACKUP:failure:manual:{_FIXED_NOW_EPOCH}"
+    )
+    assert build_daily_summary_key(trigger="scheduled", epoch=_FIXED_NOW_EPOCH) == (
+        f"daily_summary:scheduled:2027-01-15:{_FIXED_NOW_EPOCH}"
+    )
+    assert build_daily_summary_key(trigger="manual", epoch=_FIXED_NOW_EPOCH) == (
+        f"daily_summary:manual:{_FIXED_NOW_EPOCH}"
+    )
+    assert build_daily_summary_key(
+        trigger="scheduled", epoch=_FIXED_NOW_EPOCH
+    ) != build_daily_summary_key(trigger="scheduled", epoch=_FIXED_NOW_EPOCH + 1)
+
+
+# ---------------------------------------------------------------------------
+# flag helpers
+# ---------------------------------------------------------------------------
+
+
+def test_mark_failure_first_failure_returns_epoch_token():
+    """
+    GIVEN the failure flag was absent (SET NX succeeds)
+    WHEN marking failure
+    THEN the epoch token is returned and SET stored it with nx=True.
+    """
+    redis_mock = MagicMock()
+    redis_mock.set.return_value = True
+    token = mark_failure_and_should_notify(redis_mock, "flag", now_epoch=1234)
+    assert token == "1234"
+    redis_mock.set.assert_called_once_with("flag", "1234", nx=True)
+
+
+def test_mark_failure_repeated_failure_returns_none():
+    """
+    GIVEN the failure flag already present (SET NX returns None)
+    WHEN marking failure
+    THEN None is returned.
+    """
+    redis_mock = MagicMock()
+    redis_mock.set.return_value = None
+    assert mark_failure_and_should_notify(redis_mock, "flag", now_epoch=1234) is None
+
+
+@pytest.mark.parametrize(
+    ("stored", "expected"),
+    [
+        (b"1800000000", "1800000000"),
+        ("1800000000", "1800000000"),
+        (b"1", "legacy"),
+        (b"abc", "legacy"),
+        (b"", "legacy"),
+        (None, None),
+    ],
+)
+def test_clear_failure_returns_token(stored, expected):
+    """
+    GIVEN a stored flag value (bytes or str, decimal, legacy "1", non-decimal, absent)
+    WHEN clearing failure
+    THEN the decimal string, "legacy" or None is returned, via GETDEL.
+    """
+    redis_mock = MagicMock()
+    redis_mock.getdel.return_value = stored
+    assert clear_failure_and_should_notify_recovery(redis_mock, "flag") == expected
+    redis_mock.getdel.assert_called_once_with("flag")
+
+
+# ---------------------------------------------------------------------------
+# send (hub adapter)
+# ---------------------------------------------------------------------------
+
+
+def _hub_result(outcome: str, accepted: bool = False):
+    return notify._notifs_hub.SendResult(accepted, outcome)
+
+
+@pytest.mark.parametrize(
+    ("accepted", "outcome", "expected"),
+    [
+        (True, "ok", 0),
+        (True, "duplicate", 0),
+        (False, "skip", 0),
+        (False, "unrouted", 0),
+        (False, "status_dead", 1),
+        (False, "status_release_failed", 1),
+        (False, "status_unknown", 1),
+        (False, "http_500", 1),
+        (False, "timeout", 1),
+        (False, "error", 1),
+        (False, "missing_key", 1),
+    ],
+)
+def test_send_return_code_and_last_outcome(monkeypatch, accepted, outcome, expected):
+    """
+    GIVEN the hub client returns each outcome
+    WHEN send() runs
+    THEN it returns 0 for accepted/skip/unrouted and 1 otherwise, and records
+        the hub outcome in last_send_outcome.
+    """
+    stub = MagicMock(return_value=_hub_result(outcome, accepted))
+    monkeypatch.setattr(notify._notifs_hub, "send_message", stub)
+    assert send("hi", idempotency_key="k", kind="failure", timeout_seconds=3.0) == (
+        expected
+    )
+    assert notify.last_send_outcome == outcome
+    stub.assert_called_once_with(
+        "hi", idempotency_key="k", kind="failure", timeout_seconds=3.0
+    )
+
+
+def test_send_client_raising_returns_one_and_clears_outcome(monkeypatch):
+    """
+    GIVEN a stale last_send_outcome and a hub client that raises
+    WHEN send() runs
+    THEN 1 is returned without raising and last_send_outcome is "".
+    """
+    monkeypatch.setattr(notify, "last_send_outcome", "status_dead")
+    monkeypatch.setattr(
+        notify._notifs_hub, "send_message", MagicMock(side_effect=RuntimeError("x"))
+    )
+    assert send("hi", idempotency_key="k", kind="failure") == 1
+    assert notify.last_send_outcome == ""
+
+
+@pytest.fixture
+def real_hub(monkeypatch, tmp_path):
+    """Production-configured hub client with a patched HTTP opener and ledger."""
+    hub = notify._notifs_hub
+    key_dir = tmp_path / "notifs"
+    key_dir.mkdir()
+    (key_dir / "delivery_key").write_text("dak_key\n")
+    (key_dir / "access_client_id").write_text("cid\n")
+    (key_dir / "access_client_secret").write_text("csecret\n")
+    monkeypatch.setenv("PRODUCTION", "true")
+    monkeypatch.setenv("NOTIFS_BASE_URL", "https://hub.example.test")
+    monkeypatch.setenv("NOTIFS_KEY_DIR", str(key_dir))
+    monkeypatch.setattr(hub, "OPS_SEND_LEDGER", tmp_path / "ledger.log")
+    monkeypatch.setattr(hub, "CONTAINER_ENVIRONMENT_FILE", str(tmp_path / "no-dump"))
+    return hub
+
+
+def _patch_http(
+    monkeypatch, *, status: int, message_status: str = "pending", duplicate=False
+):
+    response = MagicMock()
+    response.status = status
+    response.__enter__.return_value = response
+    response.__exit__.return_value = False
+    response.read.return_value = json.dumps(
+        {"message": {"status": message_status}, "duplicate": duplicate}
+    ).encode()
+    monkeypatch.setattr(
+        "urllib.request.OpenerDirector.open", MagicMock(return_value=response)
+    )
+
+
+class _FakeRedis:
+    """Minimal in-memory Redis: set(nx, ex), get, getdel, delete, exists."""
+
+    def __init__(self) -> None:
+        self.values: dict[str, bytes] = {}
+        self.ttls: dict[str, int | None] = {}
+
+    def set(self, key, value, nx=False, ex=None):
+        if nx and key in self.values:
+            return None
+        self.values[key] = str(value).encode()
+        self.ttls[key] = ex
+        return True
+
+    def get(self, key):
+        return self.values.get(key)
+
+    def getdel(self, key):
+        self.ttls.pop(key, None)
+        return self.values.pop(key, None)
+
+    def delete(self, key):
+        self.ttls.pop(key, None)
+        return 1 if self.values.pop(key, None) is not None else 0
+
+    def exists(self, key):
+        return 1 if key in self.values else 0
+
+
+_FLAG = "metrics:test:failure_notified"
+_MARKER = f"{_FLAG}:recovery_pending"
+
+
+def test_unrouted_failure_keeps_flag_with_real_send(real_hub, monkeypatch):
+    """
+    GIVEN the hub answers 202 with message status unrouted (real send())
+    WHEN notify_job_failure runs
+    THEN the flag is kept so a missing route cannot mint a message per minute.
+    """
+    _patch_http(monkeypatch, status=202, message_status="unrouted")
+    fake_redis = _FakeRedis()
+    notify_job_failure(
+        fake_redis, flag_key=_FLAG, job="JOB", detail="boom", now_epoch=111
+    )
+    assert fake_redis.values == {_FLAG: b"111"}
+    assert notify.last_send_outcome == "unrouted"
+
+
+def test_unrouted_recovery_deletes_marker_with_real_send(real_hub, monkeypatch):
+    """
+    GIVEN a flag, a stale marker and an unrouted 202 (real send())
+    WHEN notify_job_success runs
+    THEN the recovery counts as sent and the marker is deleted.
+    """
+    _patch_http(monkeypatch, status=202, message_status="unrouted")
+    fake_redis = _FakeRedis()
+    fake_redis.set(_FLAG, "111")
+    fake_redis.set(_MARKER, "50")
+    notify_job_success(fake_redis, flag_key=_FLAG, job="JOB")
+    assert fake_redis.values == {}
+
+
+def test_failed_failure_send_deletes_flag(monkeypatch):
+    """
+    GIVEN the first failure and a notifier returning non-zero
+    WHEN notify_job_failure runs
+    THEN one message with the epoch key is sent and the flag is deleted.
+    """
+    fake_redis = _FakeRedis()
+    notifier = MagicMock(return_value=1)
+    notify_job_failure(
+        fake_redis,
+        flag_key=_FLAG,
+        job="JOB",
+        detail="boom",
+        now_epoch=222,
+        notifier=notifier,
+        timeout_seconds=3.0,
+    )
+    notifier.assert_called_once()
+    assert notifier.call_args.kwargs == {
+        "idempotency_key": f"{_FLAG}:222:failure",
+        "kind": "failure",
+        "timeout_seconds": 3.0,
+    }
+    assert "FAILURE" in notifier.call_args.args[0]
+    assert fake_redis.values == {}
+
+
+def test_repeat_failure_sends_nothing():
+    """
+    GIVEN the flag is already set
+    WHEN notify_job_failure runs again
+    THEN nothing is sent and the original epoch stays.
+    """
+    fake_redis = _FakeRedis()
+    fake_redis.set(_FLAG, "100")
+    notifier = MagicMock()
+    notify_job_failure(
+        fake_redis,
+        flag_key=_FLAG,
+        job="JOB",
+        detail="d",
+        now_epoch=200,
+        notifier=notifier,
+    )
+    notifier.assert_not_called()
+    assert fake_redis.values == {_FLAG: b"100"}
+
+
+@pytest.mark.parametrize(("flag_value", "token"), [(b"333", "333"), (b"1", "legacy")])
+def test_recovery_uses_stored_epoch_or_legacy(flag_value, token):
+    """
+    GIVEN a failure flag holding an epoch (or the legacy "1")
+    WHEN notify_job_success runs
+    THEN one recovery is sent with that token and no marker remains.
+    """
+    fake_redis = _FakeRedis()
+    fake_redis.values[_FLAG] = flag_value
+    notifier = MagicMock(return_value=0)
+    notify_job_success(fake_redis, flag_key=_FLAG, job="JOB", notifier=notifier)
+    notifier.assert_called_once()
+    assert notifier.call_args.kwargs["idempotency_key"] == f"{_FLAG}:{token}:recovery"
+    assert notifier.call_args.kwargs["kind"] == "recovery"
+    assert "RECOVERED" in notifier.call_args.args[0]
+    assert fake_redis.values == {}
+
+
+def test_failed_recovery_writes_marker_with_ttl_then_retry_deletes_it():
+    """
+    GIVEN a recovery send that fails
+    WHEN the next run succeeds
+    THEN the marker (token, TTL 21600) exists after the first run and the next
+        run re-sends with the same key and deletes the marker once accepted.
+    """
+    fake_redis = _FakeRedis()
+    fake_redis.values[_FLAG] = b"444"
+    notify_job_success(
+        fake_redis, flag_key=_FLAG, job="JOB", notifier=MagicMock(return_value=1)
+    )
+    assert fake_redis.values == {_MARKER: b"444"}
+    assert fake_redis.ttls[_MARKER] == RECOVERY_PENDING_TTL_SECONDS == 21600
+
+    retry = MagicMock(return_value=0)
+    notify_job_success(fake_redis, flag_key=_FLAG, job="JOB", notifier=retry)
+    retry.assert_called_once()
+    assert retry.call_args.kwargs["idempotency_key"] == f"{_FLAG}:444:recovery"
+    assert fake_redis.values == {}
+
+
+def test_marker_retry_skipped_while_failure_flag_set():
+    """
+    GIVEN a pending marker and a newer outage's flag
+    WHEN notify_job_success runs
+    THEN the old marker is not retried, the new recovery supersedes it (marker
+        deleted on an accepted send).
+    """
+    fake_redis = _FakeRedis()
+    fake_redis.values[_MARKER] = b"1"
+    fake_redis.values[_FLAG] = b"555"
+    notifier = MagicMock(return_value=0)
+    notify_job_success(fake_redis, flag_key=_FLAG, job="JOB", notifier=notifier)
+    notifier.assert_called_once()
+    assert notifier.call_args.kwargs["idempotency_key"] == f"{_FLAG}:555:recovery"
+    assert fake_redis.values == {}
+
+
+def test_newer_failed_recovery_overwrites_older_marker():
+    """
+    GIVEN an older marker and a newer outage whose recovery send fails
+    WHEN notify_job_success runs
+    THEN the marker now holds the newer token.
+    """
+    fake_redis = _FakeRedis()
+    fake_redis.values[_MARKER] = b"1"
+    fake_redis.values[_FLAG] = b"666"
+    notify_job_success(
+        fake_redis, flag_key=_FLAG, job="JOB", notifier=MagicMock(return_value=1)
+    )
+    assert fake_redis.values == {_MARKER: b"666"}
+
+
+def test_marker_retry_does_not_reset_ttl_when_it_fails():
+    """
+    GIVEN a pending marker and a retry that fails with a non-terminal outcome
+    WHEN notify_job_success runs
+    THEN the marker stays and its TTL is untouched.
+    """
+    fake_redis = _FakeRedis()
+    fake_redis.set(_MARKER, "777", ex=100)
+    notify_job_success(
+        fake_redis, flag_key=_FLAG, job="JOB", notifier=MagicMock(return_value=1)
+    )
+    assert fake_redis.values == {_MARKER: b"777"}
+    assert fake_redis.ttls[_MARKER] == 100
+
+
+@pytest.mark.parametrize(
+    ("outcome", "marker_kept"),
+    [
+        ("status_dead", False),
+        ("status_partial", False),
+        ("status_cancelled", False),
+        ("status_release_failed", True),
+        ("status_scheduled", True),
+        ("http_500", True),
+        ("timeout", True),
+    ],
+)
+def test_marker_retry_terminal_duplicates_drop_marker_real_send(
+    real_hub, monkeypatch, capsys, outcome, marker_kept
+):
+    """
+    GIVEN a pending marker and a duplicate 202 whose original has a given status
+        (real send())
+    WHEN notify_job_success retries
+    THEN terminal statuses drop the marker; every other failure keeps it.
+    """
+    fake_redis = _FakeRedis()
+    fake_redis.set(_MARKER, "888")
+    if outcome.startswith("status_"):
+        _patch_http(
+            monkeypatch,
+            status=202,
+            message_status=outcome.removeprefix("status_"),
+            duplicate=True,
+        )
+    elif outcome == "http_500":
+        monkeypatch.setattr(
+            "urllib.request.OpenerDirector.open",
+            MagicMock(
+                side_effect=urllib.error.HTTPError(
+                    "https://hub.example.test", 500, "err", None, None
+                )
+            ),
+        )
+    else:
+        monkeypatch.setattr(
+            "urllib.request.OpenerDirector.open",
+            MagicMock(side_effect=TimeoutError("slow")),
+        )
+    notify_job_success(fake_redis, flag_key=_FLAG, job="JOB")
+    assert (_MARKER in fake_redis.values) is marker_kept
+    assert notify.last_send_outcome == outcome
+    assert ("outcome=marker_dropped_terminal" in capsys.readouterr().err) is (
+        not marker_kept
+    )
+
+
+def test_stale_terminal_outcome_never_drops_marker(monkeypatch):
+    """
+    GIVEN last_send_outcome pre-seeded to status_dead and a notifier that
+        returns 1 without setting it
+    WHEN the marker retry runs
+    THEN the marker is kept (the pre-call reset prevents the stale value from
+        dropping it).
+    """
+    monkeypatch.setattr(notify, "last_send_outcome", "status_dead")
+    fake_redis = _FakeRedis()
+    fake_redis.set(_MARKER, "999")
+    notify_job_success(
+        fake_redis, flag_key=_FLAG, job="JOB", notifier=MagicMock(return_value=1)
+    )
+    assert fake_redis.values == {_MARKER: b"999"}
+
+
+def test_flows_never_raise_on_redis_or_notifier_errors(capsys):
+    """
+    GIVEN Redis and the notifier raising
+    WHEN either flow runs
+    THEN nothing propagates and one error line is logged.
+    """
+    broken_redis = MagicMock()
+    broken_redis.set.side_effect = RuntimeError("redis down\nsecond line")
+    broken_redis.get.side_effect = RuntimeError("redis down")
+    broken_redis.getdel.side_effect = RuntimeError("redis down")
+    notify_job_failure(broken_redis, flag_key=_FLAG, job="JOB", detail="d", now_epoch=1)
+    notify_job_success(broken_redis, flag_key=_FLAG, job="JOB")
+    err_lines = capsys.readouterr().err.splitlines()
+    assert len(err_lines) == 3
+    assert "phase=failure outcome=error" in err_lines[0]
+    assert "second line" in err_lines[0]
+    assert "phase=success outcome=error" in err_lines[1]
+    assert "phase=success outcome=error" in err_lines[2]
+
+    fake_redis = _FakeRedis()
+    raising = MagicMock(side_effect=RuntimeError("notifier down"))
+    notify_job_failure(
+        fake_redis, flag_key=_FLAG, job="JOB", detail="d", now_epoch=2, notifier=raising
+    )
+    fake_redis.values[_FLAG] = b"3"
+    notify_job_success(fake_redis, flag_key=_FLAG, job="JOB", notifier=raising)
+    err_lines = capsys.readouterr().err.splitlines()
+    assert len(err_lines) == 2
+    assert all("notifier down" in line for line in err_lines)
+    assert "phase=failure outcome=error" in err_lines[0]
+    assert "phase=success outcome=error" in err_lines[1]
+
+
+@pytest.mark.parametrize("module_name", ["flush_metrics", "sample_gauges"])
+def test_each_caller_shares_one_hub_client_with_notify(
+    module_name, monkeypatch, tmp_path
+):
+    """
+    GIVEN a caller loaded in isolation (its own _notify and _notifs_hub)
+    WHEN its notify module sends
+    THEN the hub that send uses is that caller's own _notifs_hub instance
+        (observed through the ledger write patched on that object).
+    """
+    monkeypatch.setitem(sys.modules, "_notify", None)
+    monkeypatch.setitem(sys.modules, "_notifs_hub", None)
+    del sys.modules["_notify"]
+    del sys.modules["_notifs_hub"]
+    script_path = Path(notify.__file__).resolve().parent / f"{module_name}.py"
+    spec = importlib.util.spec_from_file_location(
+        f"{module_name}_isolated", script_path
+    )
+    caller = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, caller)
+    spec.loader.exec_module(caller)
+
+    hub = caller._notifs_hub_module
+    assert sys.modules["_notifs_hub"] is hub
+    assert caller._notify_module._notifs_hub is hub
+
+    key_dir = tmp_path / "notifs"
+    key_dir.mkdir()
+    (key_dir / "delivery_key").write_text("dak_key\n")
+    (key_dir / "access_client_id").write_text("cid\n")
+    (key_dir / "access_client_secret").write_text("csecret\n")
+    ledger = tmp_path / "ledger.log"
+    monkeypatch.setenv("PRODUCTION", "true")
+    monkeypatch.setenv("NOTIFS_BASE_URL", "https://hub.example.test")
+    monkeypatch.setenv("NOTIFS_KEY_DIR", str(key_dir))
+    monkeypatch.setattr(hub, "OPS_SEND_LEDGER", ledger)
+    _patch_http(monkeypatch, status=202)
+    assert (
+        caller._notify_module.send("hi", idempotency_key="k:1:failure", kind="failure")
+        == 0
+    )
+    assert "idempotency_key=k:1:failure" in ledger.read_text()
+
+
+def test_flush_and_gauge_flows_use_distinct_keys_for_same_epoch():
+    """
+    GIVEN both callers' flag keys and the same outage epoch
+    WHEN building failure keys
+    THEN the keys differ.
+    """
+    assert build_ops_idempotency_key(
+        flush_metrics.FLUSH_FAILURE_FLAG_KEY, "1800000000", "failure"
+    ) != build_ops_idempotency_key(
+        sample_gauges.GAUGE_FAILURE_FLAG_KEY, "1800000000", "failure"
+    )

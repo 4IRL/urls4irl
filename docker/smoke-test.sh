@@ -291,7 +291,6 @@ printf '%s' 'fakedb' >"$SMOKE_SECRETS_DIR/POSTGRES_DB"
 printf '%s' 'fakeuser' >"$SMOKE_SECRETS_DIR/POSTGRES_USER"
 printf '%s' 'fakepass' >"$SMOKE_SECRETS_DIR/POSTGRES_PASSWORD"
 printf '%s' 'p@ssword' >"$SMOKE_SECRETS_DIR/REDIS_PASSWORD"
-printf '%s' 'https://fake/url' >"$SMOKE_SECRETS_DIR/NOTIFICATION_URL"
 printf '%s' 'fakeaccess' >"$SMOKE_SECRETS_DIR/ACCESS_KEY"
 printf '%s' 'fakesecret' >"$SMOKE_SECRETS_DIR/SECRET_ACCESS_KEY"
 printf '%s' 'https://fake.r2' >"$SMOKE_SECRETS_DIR/R2_ENDPOINT"
@@ -328,7 +327,7 @@ fi
 
 echo "🔍 Step C.2 — Asserting secret-derived vars made it into the dump..."
 DUMP="$(docker exec "$SMOKE_PROD_SIM" cat /app/container_environment)"
-for var in POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD NOTIFICATION_URL ACCESS_KEY SECRET_ACCESS_KEY R2_ENDPOINT; do
+for var in POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD ACCESS_KEY SECRET_ACCESS_KEY R2_ENDPOINT; do
   if ! echo "$DUMP" | grep -qF "${var}="; then
     # On failure the full dump is echoed to CI logs, so this smoke test must
     # only ever run against images built with fake/test secrets — never a

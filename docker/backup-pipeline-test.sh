@@ -11,7 +11,7 @@
 #
 # Modeled on docker/smoke-test.sh: a single user-defined network, sidecars via
 # `docker run`, one cleanup() behind one `trap cleanup EXIT`. Self-provisions its
-# own Postgres sidecar, so no CI `services:` block is required. Real R2 / Discord
+# own Postgres sidecar, so no CI `services:` block is required. Real R2 / the hub
 # are never contacted (the rclone leg stubs the binary inside the driver).
 set -e
 
@@ -92,7 +92,8 @@ assert_one_heartbeat_line() {
 }
 
 # Start a fresh workflow container for a heartbeat leg: /backups + yesterday's
-# log in place, Discord notifier stubbed, and a cron-like env dump written with
+# log in place, the hub client run with PRODUCTION=true and no key directory
+# (outcome=missing_key), and a cron-like env dump written with
 # PRODUCTION=true, an unreachable hub and NO key directory. $1 = name, $2 = the
 # Postgres password to put in the dump (a wrong one makes the DB backup fail).
 start_heartbeat_leg_container() {
@@ -112,7 +113,6 @@ start_heartbeat_leg_container() {
   docker exec "$name" mkdir -p /backups /app/volume/logs
   docker exec "$name" chown -R 1001:1001 /backups /app/volume
   docker exec -u 1001 "$name" bash -c 'printf "leg log line\n" > "/app/volume/logs/$(date -d yesterday +%Y-%m-%d)_daily.log"'
-  docker exec "$name" bash -c 'printf "#!/bin/bash\nexit 0\n" > /usr/bin/restricted_curl && chmod +x /usr/bin/restricted_curl'
   docker exec -u 1001 "$name" bash -c "printf 'POSTGRES_USER=bob\nPOSTGRES_PASSWORD=${db_password}\nPOSTGRES_DB=test\nPOSTGRES_HOST=db\nPOSTGRES_PORT=5432\nPRODUCTION=true\nNOTIFS_BASE_URL=http://127.0.0.1:9\nNOTIFS_KEY_DIR=/nonexistent\n' > /app/container_environment"
 }
 
@@ -265,11 +265,14 @@ echo "$GUARD_OUTPUT" | grep -q "required environment variable POSTGRES_DB is mis
     echo "❌ Leg 5: guard message not found in workflow log" >&2
     exit 1
   }
-echo "$GUARD_OUTPUT" | grep -q "IGNORE, IN DEVELOPMENT" ||
-  {
-    echo "❌ Leg 5: dev-mode notification not found in workflow log" >&2
-    exit 1
-  }
+# Dev mode: the guard alert is the only ops send in the run and it takes the skip gate.
+guard_ops_total=$(echo "$GUARD_OUTPUT" | grep -c "notifs_hub lane=ops op=send" || true)
+guard_ops_skip=$(echo "$GUARD_OUTPUT" | grep -cE "notifs_hub lane=ops op=send .*outcome=skip" || true)
+if [ "$guard_ops_total" != "1" ] || [ "$guard_ops_skip" != "1" ]; then
+  echo "❌ Leg 5: expected exactly one ops send line with outcome=skip (total=$guard_ops_total skip=$guard_ops_skip)" >&2
+  echo "$GUARD_OUTPUT" | grep "notifs_hub" >&2 || true
+  exit 1
+fi
 if docker exec "$GUARD" bash -c 'ls /backups/*_daily.sql.gz >/dev/null 2>&1'; then
   echo "❌ Leg 5: a backup file was created despite the guard aborting" >&2
   exit 1
@@ -281,7 +284,8 @@ echo "✅ Leg 5 PASSED: guard notified and aborted before any backup"
 # --- Leg 7: full PRODUCTION=true daily-docker.sh end-to-end ---
 # Exercises the real production flow as one run: build_container_env.py loading
 # /run/secrets → dump → verify → REAL rclone upload to the S3 sidecar → success
-# notification. Only the Discord webhook is stubbed (no external network).
+# notification. The hub client runs with PRODUCTION=true and no key directory
+# (outcome=missing_key), so no external network is used.
 echo "── Leg 7: prod-mode daily-docker.sh end-to-end ──"
 
 # Populate a named volume with the secret files (a named volume lives inside the
@@ -294,7 +298,6 @@ printf '%s' 'test'                                        > /s/POSTGRES_DB
 printf '%s' 'bob'                                         > /s/POSTGRES_USER
 printf '%s' 'test'                                        > /s/POSTGRES_PASSWORD
 printf '%s' 'redispw'                                     > /s/REDIS_PASSWORD
-printf '%s' 'https://discord.com/api/webhooks/1/stubbed'  > /s/NOTIFICATION_URL
 printf '%s' '$S3_USER'                                 > /s/ACCESS_KEY
 printf '%s' '$S3_PASS'                                 > /s/SECRET_ACCESS_KEY
 printf '%s' '$S3_ENDPOINT'                             > /s/R2_ENDPOINT
@@ -318,8 +321,6 @@ wait_for_env_file "$PRODSIM" || {
 docker exec "$PRODSIM" mkdir -p /backups /app/volume/logs
 docker exec "$PRODSIM" chown -R 1001:1001 /backups /app/volume
 docker exec -u 1001 "$PRODSIM" bash -c 'printf "prod-sim log line\n" > "/app/volume/logs/$(date -d yesterday +%Y-%m-%d)_daily.log"'
-# Stub the Discord notifier (capture messages instead of POSTing to discord.com).
-docker exec "$PRODSIM" bash -c 'printf "#!/bin/bash\necho \"NOTIFY: \$3\" >> /tmp/notify.log\nexit 0\n" > /usr/bin/restricted_curl && chmod +x /usr/bin/restricted_curl'
 
 set +e
 docker exec -u 1001 "$PRODSIM" bash /app/daily-docker.sh
@@ -341,16 +342,22 @@ echo "$PRODSIM_LOG" | grep -q "Success: Sent daily database backup to Cloudflare
     echo "❌ Leg 7: database upload did not report success" >&2
     exit 1
   }
-docker exec "$PRODSIM" cat /tmp/notify.log 2>/dev/null | grep -qE "Daily Backup.*SUCCESS" ||
-  {
-    echo "❌ Leg 7: success notification not dispatched" >&2
-    exit 1
-  }
-# Per-step SUCCESS lines are intentionally suppressed — only the digest reports
-# each leg's outcome. Per-step messages carry the "DOCKER: " prefix (the digest
-# does not), so any "DOCKER: <STEP> SUCCESS" line means a per-step success leaked.
-if docker exec "$PRODSIM" cat /tmp/notify.log 2>/dev/null | grep -qE "DOCKER: [A-Z_]+ SUCCESS"; then
-  echo "❌ Leg 7: per-step SUCCESS notification leaked (should be digest-only)" >&2
+# The digest went through the hub client: PRODUCTION=true and no key directory, so
+# exactly one summary ops line with outcome=missing_key (the log line carries no
+# message text, so the key and kind identify the digest).
+PRODSIM_DATE=$(docker exec "$PRODSIM" date -u +%Y-%m-%d)
+prodsim_summary=$(echo "$PRODSIM_LOG" | grep -cE "notifs_hub lane=ops op=send .*kind=summary idempotency_key=daily_summary:scheduled:${PRODSIM_DATE}:[0-9]+ .*outcome=missing_key" || true)
+if [ "$prodsim_summary" != "1" ]; then
+  echo "❌ Leg 7: expected exactly one summary ops send line with outcome=missing_key (found $prodsim_summary)" >&2
+  echo "$PRODSIM_LOG" | grep "notifs_hub" >&2 || true
+  exit 1
+fi
+# Per-step SUCCESS lines are intentionally suppressed: the digest is the run's only
+# ops send, so no other ops send line (and no per-step daily:<JOB>:success key) exists.
+prodsim_ops_total=$(echo "$PRODSIM_LOG" | grep -c "notifs_hub lane=ops op=send" || true)
+prodsim_step_success=$(echo "$PRODSIM_LOG" | grep -cE "notifs_hub lane=ops op=send .*idempotency_key=daily:[A-Z_]+:success:" || true)
+if [ "$prodsim_ops_total" != "1" ] || [ "$prodsim_step_success" != "0" ]; then
+  echo "❌ Leg 7: per-step SUCCESS notification leaked (should be digest-only) (ops=$prodsim_ops_total step_success=$prodsim_step_success)" >&2
   exit 1
 fi
 
@@ -405,7 +412,9 @@ docker exec -u 1001 -e BACKUP_TRIGGER_SOURCE=manual backup_test_hb_manual bash /
 set -e
 HB_MANUAL_LOG=$(daily_log backup_test_hb_manual)
 assert_one_heartbeat_line "Leg 10" "$HB_MANUAL_LOG" "outcome=skip error=manual_trigger"
-if echo "$HB_MANUAL_LOG" | grep -q "outcome=missing_key"; then
+# Only heartbeat lines count: the manual run's failure alerts legitimately reach the
+# hub client's ops lane (missing_key here, no key directory).
+if echo "$HB_MANUAL_LOG" | grep "notifs_hub lane=heartbeat" | grep -q "outcome=missing_key"; then
   echo "❌ Leg 10: a manual run reached the hub client" >&2
   exit 1
 fi

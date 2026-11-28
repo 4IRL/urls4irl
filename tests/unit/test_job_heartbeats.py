@@ -11,6 +11,8 @@ and a ping that raises is swallowed without a second (``/fail``) ping.
 
 from __future__ import annotations
 
+import builtins
+import json
 import runpy
 import urllib.error
 import urllib.request
@@ -27,6 +29,8 @@ pytestmark = pytest.mark.unit
 
 _SCRIPTS_DIR: Path = Path(__file__).resolve().parents[2] / "scripts"
 _BASE_URL: str = "https://hub.test"
+_MESSAGES_URL: str = f"{_BASE_URL}/v1/messages"
+_OPS_LEDGER_PATH: str = "/app/workflow_logs/notifs-ops-sends.log"
 _FREQUENT_TIMEOUT_SECONDS: float = 3.0
 _DEFAULT_TIMEOUT_SECONDS: float = 10.0
 
@@ -48,12 +52,23 @@ class _UrlopenStub:
         self.calls: list[tuple[str, float]] = []
         self.status: int = 200
         self.error: BaseException | None = None
+        self._body: bytes = b""
 
     def __call__(self, request: Any, timeout: float) -> _UrlopenStub:
         self.calls.append((request.full_url, timeout))
         if self.error is not None:
             raise self.error
+        if request.full_url == _MESSAGES_URL:
+            self.status = 202
+            self._body = json.dumps(
+                {"message": {"status": "pending"}, "duplicate": False}
+            ).encode()
+        else:
+            self._body = b""
         return self
+
+    def read(self) -> bytes:
+        return self._body
 
     def __enter__(self) -> _UrlopenStub:
         return self
@@ -80,6 +95,16 @@ def urlopen_stub(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> _UrlopenStu
     monkeypatch.setenv("METRICS_REDIS_URI", "redis://localhost:6379/0")
     stub = _UrlopenStub()
     monkeypatch.setattr(urllib.request.OpenerDirector, "open", stub)
+    # The scripts re-load notifs_hub on every run, so OPS_SEND_LEDGER cannot be
+    # patched on the module; redirect the ledger path itself into tmp_path.
+    real_open = builtins.open
+
+    def _open_redirecting_ledger(file: Any, *args: Any, **kwargs: Any) -> Any:
+        if str(file) == _OPS_LEDGER_PATH:
+            file = tmp_path / "ops-ledger.log"
+        return real_open(file, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", _open_redirecting_ledger)
     return stub
 
 
@@ -231,5 +256,62 @@ def test_no_hub_call_outside_production(
     _arrange_success(monkeypatch)
 
     assert _run_as_main(script_file) == 0
+
+    assert urlopen_stub.calls == []
+
+
+def _arrange_run_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Connect fine, then make the job's own run raise inside its alert wrapper."""
+    _arrange_success(monkeypatch)
+    mock_connection = MagicMock()
+    mock_connection.cursor.side_effect = RuntimeError("cursor down")
+    monkeypatch.setattr(psycopg2, "connect", MagicMock(return_value=mock_connection))
+    monkeypatch.setattr(
+        psycopg2.extras, "execute_values", MagicMock(side_effect=RuntimeError("x"))
+    )
+
+
+_ALERTING_JOBS = [job for job in _JOBS if job[1] in ("metrics_flush", "gauge_sample")]
+
+
+@pytest.mark.parametrize("script_file, check, expected_timeout", _ALERTING_JOBS)
+def test_in_run_failure_sends_one_alert_then_one_fail_ping(
+    script_file: str,
+    check: str,
+    expected_timeout: float,
+    monkeypatch: pytest.MonkeyPatch,
+    urlopen_stub: _UrlopenStub,
+) -> None:
+    """
+    GIVEN a flush/gauge job whose run raises inside the alert wrapper
+    WHEN the script runs as __main__
+    THEN exactly one /v1/messages alert (3 s timeout) precedes the one /fail ping
+        and the job exits 1
+    """
+    _arrange_run_failure(monkeypatch)
+
+    assert _run_as_main(script_file) == 1
+
+    assert urlopen_stub.calls == [
+        (_MESSAGES_URL, _FREQUENT_TIMEOUT_SECONDS),
+        (f"{_BASE_URL}/v1/heartbeats/urls4irl/{check}/fail", expected_timeout),
+    ]
+
+
+@pytest.mark.parametrize("script_file", [job[0] for job in _ALERTING_JOBS])
+def test_no_hub_call_outside_production_on_the_failure_path(
+    script_file: str,
+    monkeypatch: pytest.MonkeyPatch,
+    urlopen_stub: _UrlopenStub,
+) -> None:
+    """
+    GIVEN PRODUCTION is not "true" and a run that fails inside the alert wrapper
+    WHEN the script runs as __main__
+    THEN no hub call (alert or ping) is made and the job exits 1
+    """
+    monkeypatch.setenv("PRODUCTION", "false")
+    _arrange_run_failure(monkeypatch)
+
+    assert _run_as_main(script_file) == 1
 
     assert urlopen_stub.calls == []

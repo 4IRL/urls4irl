@@ -7,6 +7,7 @@
       "secrets": { "webhook_url": { "env": "NOTIFICATION_URL" } }
     }
   ],
+  "routes": [{ "channel": "ops", "destinations": ["urls4irl_ops"] }],
   "heartbeats": [
     { "name": "daily_backup", "period": "24h", "grace": "3h", "destinations": ["urls4irl_ops"] },
     { "name": "metrics_flush", "period": "1m", "grace": "5m", "destinations": ["urls4irl_ops"] },

@@ -18,7 +18,6 @@
 #   DEV_SERVER
 #   METRICS_FLUSH_LIVENESS_THRESHOLD_SECONDS
 #   METRICS_REDIS_URI
-#   NOTIFICATION_URL
 #   NOTIFS_BASE_URL
 #   NOTIFS_KEY_DIR
 #   POSTGRES_DB
@@ -69,3 +68,6 @@ MAILTO=""
 
 # Invite-link purge — daily at 5 AM, hard-deletes UtubInviteLinks rows revoked or expired more than 30 days ago, never one with acceptances (uses the set -a env pattern above)
 0 5 * * * set -a && . /app/container_environment && set +a && /opt/metrics-venv/bin/python /app/purge_invite_links.py >> /app/workflow_logs/invite-link-purge.log 2>&1
+
+# Ops-alert delivery tally — Sundays at 6:30 AM, looks each alert sent 1-8 days ago up on the hub and logs delivered/failed counts (observe only; uses the set -a env pattern above)
+30 6 * * 0 set -a && . /app/container_environment && set +a && /opt/metrics-venv/bin/python /app/notifs_ops_tally.py >> /app/workflow_logs/notifs-ops-tally.log 2>&1

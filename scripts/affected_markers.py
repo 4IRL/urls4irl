@@ -303,6 +303,7 @@ HOST_STATIC_GLOBS: tuple[str, ...] = (
     "tests/unit/test_host_venv_check.py",
     "tests/unit/test_python_version_pins.py",
     "tests/unit/test_types_staleness_parity.py",
+    "tests/unit/test_ops_lane_makefile.py",
     ".github/workflows/*",
     ".github/actions/*",
     # Imported by test_audit_pins.py (a host-static test).
@@ -565,6 +566,7 @@ PATH_MARKERS: tuple[MarkerRow, ...] = (
     ("scripts/purge_short_links.py", ("unit", "short_links")),
     ("scripts/purge_invite_links.py", ("unit", "invite_links")),
     ("scripts/notifs_hub.py", ("unit",)),
+    ("scripts/notifs_ops_tally.py", ("unit",)),
     ("scripts/*.py", ("unit",)),
     ("scripts/*.sh", ("unit", "admin")),
 )

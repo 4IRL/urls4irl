@@ -88,8 +88,10 @@ _metrics_strs_module = _load_module_direct(
     "_metrics_strs", "backend/utils/strings/metrics_strs.py"
 )
 _latency_module = _load_module_direct("_metrics_latency", "backend/metrics/latency.py")
-_notify_module = _load_module_direct("_notify", "scripts/notify.py")
+# The hub client loads BEFORE notify.py so notify.py reuses
+# sys.modules["_notifs_hub"] and exactly one hub-client instance exists.
 _notifs_hub_module = _load_module_direct("_notifs_hub", "scripts/notifs_hub.py")
+_notify_module = _load_module_direct("_notify", "scripts/notify.py")
 safe_ping = _notifs_hub_module.safe_ping
 epoch_to_aware_datetime = _buckets_module.epoch_to_aware_datetime
 METRICS_REDIS = _metrics_strs_module.METRICS_REDIS
@@ -100,15 +102,9 @@ LATENCY_PRUNE_INTERVAL_SECONDS = _latency_module.LATENCY_PRUNE_INTERVAL_SECONDS
 LATENCY_ROLLUP_RETENTION_DAYS = _latency_module.LATENCY_ROLLUP_RETENTION_DAYS
 LATENCY_ROLLUP_INTERVAL_SECONDS = _latency_module.LATENCY_ROLLUP_INTERVAL_SECONDS
 LATENCY_ROLLUP_BACKFILL_DAYS = _latency_module.LATENCY_ROLLUP_BACKFILL_DAYS
-build_message = _notify_module.build_message
 send = _notify_module.send
-resolve_notification_env = _notify_module.resolve_notification_env
-mark_failure_and_should_notify = _notify_module.mark_failure_and_should_notify
-clear_failure_and_should_notify_recovery = (
-    _notify_module.clear_failure_and_should_notify_recovery
-)
-STATUS_FAILURE = _notify_module.STATUS_FAILURE
-STATUS_RECOVERED = _notify_module.STATUS_RECOVERED
+notify_job_failure = _notify_module.notify_job_failure
+notify_job_success = _notify_module.notify_job_success
 
 CONTAINER_ENVIRONMENT_FILE: str = "/app/container_environment"
 DEFAULT_BUCKET_SECONDS: int = 3600
@@ -135,9 +131,10 @@ FLUSH_LOCK_TTL_SECONDS: int = 55
 FLUSH_LAST_SUCCESS_KEY: str = METRICS_REDIS.FLUSH_LAST_SUCCESS_KEY
 
 # Transition-throttle flag — set on the first failure of an outage and cleared
-# on the first subsequent success, so Discord receives at most one failure
+# on the first subsequent success, so the hub receives at most one failure
 # message and one recovery message per outage rather than a per-minute flood.
 FLUSH_FAILURE_FLAG_KEY: str = "metrics:flush:failure_notified"
+ALERT_TIMEOUT_SECONDS: float = 3.0
 
 # Parsed latency-key fields. endpoint/method are flat key segments promoted to
 # flat columns at flush; dimensions_dict holds the device-only JSONB blob.
@@ -718,24 +715,24 @@ def run_flush_job(
     try:
         upserted_rows = run_flush(redis_client=redis_client, pg_conn=pg_conn)
     except Exception as flush_error:
-        if mark_failure_and_should_notify(redis_client, FLUSH_FAILURE_FLAG_KEY):
-            production, notification_url = resolve_notification_env()
-            message = build_message(
-                job="METRICS_FLUSH",
-                status=STATUS_FAILURE,
-                detail=str(flush_error),
-            )
-            notifier(
-                message,
-                production=production,
-                notification_url=notification_url,
-            )
+        notify_job_failure(
+            redis_client,
+            flag_key=FLUSH_FAILURE_FLAG_KEY,
+            job="METRICS_FLUSH",
+            detail=str(flush_error),
+            now_epoch=int(time.time()),
+            notifier=notifier,
+            timeout_seconds=ALERT_TIMEOUT_SECONDS,
+        )
         raise
 
-    if clear_failure_and_should_notify_recovery(redis_client, FLUSH_FAILURE_FLAG_KEY):
-        production, notification_url = resolve_notification_env()
-        message = build_message(job="METRICS_FLUSH", status=STATUS_RECOVERED)
-        notifier(message, production=production, notification_url=notification_url)
+    notify_job_success(
+        redis_client,
+        flag_key=FLUSH_FAILURE_FLAG_KEY,
+        job="METRICS_FLUSH",
+        notifier=notifier,
+        timeout_seconds=ALERT_TIMEOUT_SECONDS,
+    )
     return upserted_rows
 
 

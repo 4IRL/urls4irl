@@ -2,7 +2,7 @@
 set -euo pipefail
 set +x # Disable command echoing
 
-SENSITIVE_VARS=("R2_ENDPOINT" "SECRET_ACCESS_KEY" "ACCESS_KEY" "DB_PASS" "DB_USER" "DB_NAME" "ACCESS_TOKEN" "DB_BACKUP_DIR" "DB_BACKUP_FILE" "COMPRESSED_DB_BACKUP_FILE" "LOG_DIR" "LOG_FILE" "COMPRESSED_LOG_FILE" "FINAL_LOG_FILE" "TMP_LOG_DIR" "NOTIFICATION_URL" "RCLONE_CONFIG_REMOTE_ACCESS_KEY_ID" "RCLONE_CONFIG_REMOTE_SECRET_ACCESS_KEY" "RCLONE_CONFIG_REMOTE_ENDPOINT" PGPASSWORD)
+SENSITIVE_VARS=("R2_ENDPOINT" "SECRET_ACCESS_KEY" "ACCESS_KEY" "DB_PASS" "DB_USER" "DB_NAME" "ACCESS_TOKEN" "DB_BACKUP_DIR" "DB_BACKUP_FILE" "COMPRESSED_DB_BACKUP_FILE" "LOG_DIR" "LOG_FILE" "COMPRESSED_LOG_FILE" "FINAL_LOG_FILE" "TMP_LOG_DIR" "RCLONE_CONFIG_REMOTE_ACCESS_KEY_ID" "RCLONE_CONFIG_REMOTE_SECRET_ACCESS_KEY" "RCLONE_CONFIG_REMOTE_ENDPOINT" PGPASSWORD)
 
 # Heartbeat state for the EXIT trap. Failing defaults so an early exit or a
 # set -e abort reports a failure and the trap never trips set -u. The outcome
@@ -94,7 +94,7 @@ exec 2>&1
 
 # Source of this run: "scheduled" (the 1 AM cron) or "manual" (an admin's
 # Trigger Backup action, exported by run_backup_if_requested.py). Surfaced in
-# every Discord message so a manual run is distinguishable from the nightly one.
+# every ops alert so a manual run is distinguishable from the nightly one.
 BACKUP_TRIGGER_SOURCE="${BACKUP_TRIGGER_SOURCE:-scheduled}"
 
 notify_step() {

@@ -25,6 +25,7 @@ RUN apt-get update \
     && RCLONE_VERSION=${RCLONE_VERSION} curl -fsSL https://rclone.org/install.sh | bash \
     && unset RCLONE_VERSION \
     && rclone version \
+    && apt-get purge -y curl \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
@@ -50,7 +51,6 @@ COPY --chown=workflow:workflow scripts/daily-docker.sh /app/
 COPY --chown=workflow:workflow scripts/backup-database.sh /app/
 COPY --chown=workflow:workflow scripts/backup-logs.sh /app/
 COPY --chown=workflow:workflow scripts/remote-object-storage.sh /app/
-COPY scripts/restricted-curl.sh /usr/bin/restricted_curl
 
 # Copy the cron-environment dump builder (called by startup-workflow.sh).
 COPY --chown=workflow:workflow scripts/build_container_env.py /app/build_container_env.py
@@ -71,6 +71,7 @@ COPY --chown=workflow:workflow scripts/backup_sentinel.py /app/backup_sentinel.p
 COPY --chown=workflow:workflow scripts/run_backup_if_requested.py /app/run_backup_if_requested.py
 COPY --chown=workflow:workflow scripts/notify.py /app/scripts/notify.py
 COPY --chown=workflow:workflow scripts/notifs_hub.py /app/scripts/notifs_hub.py
+COPY --chown=workflow:workflow scripts/notifs_ops_tally.py /app/notifs_ops_tally.py
 COPY --chown=workflow:workflow backend/extensions/metrics/buckets.py /app/backend/extensions/metrics/buckets.py
 COPY --chown=workflow:workflow backend/metrics/gauges.py /app/backend/metrics/gauges.py
 COPY --chown=workflow:workflow backend/metrics/latency.py /app/backend/metrics/latency.py
@@ -79,7 +80,7 @@ COPY --chown=workflow:workflow backend/utils/strings/metrics_strs.py /app/backen
 # Copy crontab job
 COPY docker/crontab.workflow /tmp/crontab.workflow
 
-# Make scripts executable and replace curl with a restricted version
+# Make scripts executable
 RUN chmod +x /app/*.sh \
     && chmod +x /app/flush_metrics.py \
     && chmod +x /app/check_flush_liveness.py \
@@ -92,9 +93,7 @@ RUN chmod +x /app/*.sh \
     && chmod +x /app/run_backup_if_requested.py \
     && chmod +x /app/scripts/notify.py \
     && chmod +x /app/scripts/notifs_hub.py \
-    && chmod +x /usr/bin/restricted_curl \
-    && mv /usr/bin/curl /usr/bin/curl.real \
-    && ln -s /usr/bin/restricted_curl /usr/bin/curl
+    && chmod +x /app/notifs_ops_tally.py
 
 # Set up cron for workflow user
 RUN crontab -u workflow /tmp/crontab.workflow \
