@@ -40,6 +40,7 @@ _PURGE_INVITE_LINKS_SCRIPT: Path = _PROJECT_ROOT / "scripts" / "purge_invite_lin
 _SAMPLE_GAUGES_SCRIPT: Path = _PROJECT_ROOT / "scripts" / "sample_gauges.py"
 _NOTIFY_SCRIPT: Path = _PROJECT_ROOT / "scripts" / "notify.py"
 _NOTIFS_HUB_SCRIPT: Path = _PROJECT_ROOT / "scripts" / "notifs_hub.py"
+_NOTIFS_OPS_TALLY_SCRIPT: Path = _PROJECT_ROOT / "scripts" / "notifs_ops_tally.py"
 _BACKUP_SENTINEL_SCRIPT: Path = _PROJECT_ROOT / "scripts" / "backup_sentinel.py"
 _RUN_BACKUP_IF_REQUESTED_SCRIPT: Path = (
     _PROJECT_ROOT / "scripts" / "run_backup_if_requested.py"
@@ -276,6 +277,18 @@ def test_allow_list_covers_notifs_hub_env_reads():
         f"notifs_hub.py reads {sorted(reads - _ALLOWED)} not in ALLOW_VARS"
     )
     assert {"PRODUCTION", "NOTIFS_BASE_URL", "NOTIFS_KEY_DIR"} <= _ALLOWED
+
+
+def test_allow_list_covers_notifs_ops_tally_env_reads():
+    """
+    GIVEN the env-var keys read by scripts/notifs_ops_tally.py
+    WHEN they are compared against ALLOW_VARS
+    THEN every read key is present in ALLOW_VARS.
+    """
+    reads = _walk_env_reads(_NOTIFS_OPS_TALLY_SCRIPT.read_text())
+    assert reads <= _ALLOWED, (
+        f"notifs_ops_tally.py reads {sorted(reads - _ALLOWED)} not in ALLOW_VARS"
+    )
 
 
 def test_allow_list_covers_backup_sentinel_env_reads():

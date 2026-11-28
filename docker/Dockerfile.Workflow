@@ -71,6 +71,7 @@ COPY --chown=workflow:workflow scripts/backup_sentinel.py /app/backup_sentinel.p
 COPY --chown=workflow:workflow scripts/run_backup_if_requested.py /app/run_backup_if_requested.py
 COPY --chown=workflow:workflow scripts/notify.py /app/scripts/notify.py
 COPY --chown=workflow:workflow scripts/notifs_hub.py /app/scripts/notifs_hub.py
+COPY --chown=workflow:workflow scripts/notifs_ops_tally.py /app/notifs_ops_tally.py
 COPY --chown=workflow:workflow backend/extensions/metrics/buckets.py /app/backend/extensions/metrics/buckets.py
 COPY --chown=workflow:workflow backend/metrics/gauges.py /app/backend/metrics/gauges.py
 COPY --chown=workflow:workflow backend/metrics/latency.py /app/backend/metrics/latency.py
@@ -91,7 +92,8 @@ RUN chmod +x /app/*.sh \
     && chmod +x /app/backup_sentinel.py \
     && chmod +x /app/run_backup_if_requested.py \
     && chmod +x /app/scripts/notify.py \
-    && chmod +x /app/scripts/notifs_hub.py
+    && chmod +x /app/scripts/notifs_hub.py \
+    && chmod +x /app/notifs_ops_tally.py
 
 # Set up cron for workflow user
 RUN crontab -u workflow /tmp/crontab.workflow \

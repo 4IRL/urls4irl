@@ -566,6 +566,7 @@ PATH_MARKERS: tuple[MarkerRow, ...] = (
     ("scripts/purge_short_links.py", ("unit", "short_links")),
     ("scripts/purge_invite_links.py", ("unit", "invite_links")),
     ("scripts/notifs_hub.py", ("unit",)),
+    ("scripts/notifs_ops_tally.py", ("unit",)),
     ("scripts/*.py", ("unit",)),
     ("scripts/*.sh", ("unit", "admin")),
 )
