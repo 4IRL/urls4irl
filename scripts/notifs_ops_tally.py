@@ -94,6 +94,39 @@ def parse_ledger(path: Path) -> tuple[dict[str, int], int]:
     return first_seen, malformed
 
 
+def trim_ledger(path: Path, *, cutoff: int) -> int:
+    """Drop ledger lines with ``ts < cutoff`` (atomic rewrite); return the count.
+
+    Unparseable lines are kept. Any failure only warns and returns 0.
+    """
+    temp_path = path.with_name(path.name + ".trim")
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        kept: list[str] = []
+        for line in lines:
+            match = _LEDGER_LINE_RE.match(line)
+            if match is None or int(match.group(1)) >= cutoff:
+                kept.append(line)
+        trimmed = len(lines) - len(kept)
+        if trimmed == 0:
+            return 0
+        temp_path.write_text("".join(f"{line}\n" for line in kept), encoding="utf-8")
+        temp_path.replace(path)
+    except FileNotFoundError:
+        return 0
+    except OSError as exc:
+        _emit(
+            f"notifs_hub lane=ops op=tally_trim ts={int(time.time())} "
+            f"outcome=error error={notifs_hub._line_error(f'{type(exc).__name__}: {exc}')}"
+        )
+        return 0
+    _emit(
+        f"notifs_hub lane=ops op=tally_trim ts={int(time.time())} "
+        f"outcome=ok trimmed={trimmed} cutoff={cutoff}"
+    )
+    return trimmed
+
+
 def classify(lookup: notifs_hub.LookupResult) -> str:
     """Map a hub lookup to a per-key result."""
     if lookup.outcome == "not_found":
@@ -183,13 +216,14 @@ def run_tally(now: int | None = None) -> TallyResult:
         failed,
         unchecked,
         malformed,
-        "error" if aborted else "ok",
+        "error" if unchecked > 0 else "ok",
     )
     _emit(
         _summary_line(
             now=current, window_start=window_start, window_end=window_end, result=result
         )
     )
+    trim_ledger(notifs_hub.OPS_SEND_LEDGER, cutoff=window_start)
     return result
 
 

@@ -578,7 +578,8 @@ def test_ten_error_keys_exactly_abort_with_nothing_unchecked(
     """
     GIVEN exactly 10 keys whose lookups all fail
     WHEN the tally runs
-    THEN all 10 are looked up, none is unchecked, and the outcome is error.
+    THEN all 10 are looked up, none is unchecked, and the outcome is ok
+    (error is reserved for runs that left keys unchecked).
     """
     hub.default[0] = lambda _k: TimeoutError("timed out")
     _write_ledger(
@@ -590,8 +591,60 @@ def test_ten_error_keys_exactly_abort_with_nothing_unchecked(
     assert (summary["failed"], summary["unchecked"], summary["outcome"]) == (
         "10",
         "0",
-        "error",
+        "ok",
     )
+
+
+def test_trim_drops_only_lines_older_than_eight_days(
+    ledger: Path, hub: MagicMock, capsys
+):
+    """
+    GIVEN ledger lines just outside, on, and inside the 8-day boundary plus junk
+    WHEN the tally runs
+    THEN only the line older than 8 days is dropped and the count is logged.
+    """
+    _write_ledger(
+        ledger,
+        [
+            (_NOW - 8 * _DAY - 1, "old"),
+            (_NOW - 8 * _DAY, "edge"),
+            (_NOW - 2 * _DAY, "mid"),
+            (_NOW - 10, "fresh"),
+        ],
+    )
+    with ledger.open("a") as handle:
+        handle.write("garbage line\n")
+    notifs_ops_tally.run_tally(now=_NOW)
+    err = capsys.readouterr().err
+    remaining = ledger.read_text().splitlines()
+    assert len(remaining) == 4
+    assert not any("idempotency_key=old " in line for line in remaining)
+    assert "garbage line" in remaining
+    assert "op=tally_trim ts=" in err
+    assert "trimmed=1" in err
+    assert not (ledger.parent / (ledger.name + ".trim")).exists()
+
+
+def test_trim_failure_only_warns_and_keeps_the_outcome(
+    ledger: Path, hub: MagicMock, monkeypatch: pytest.MonkeyPatch, capsys
+):
+    """
+    GIVEN a ledger whose atomic rename fails
+    WHEN the tally runs
+    THEN the summary outcome is unchanged and a trim error line is logged.
+    """
+    _write_ledger(ledger, [(_NOW - 9 * _DAY, "old"), (_in_window_ts(), "mid")])
+
+    def boom(_self: Path, _target: Path) -> Path:
+        raise PermissionError("denied")
+
+    monkeypatch.setattr(Path, "replace", boom)
+    result = notifs_ops_tally.run_tally(now=_NOW)
+    err = capsys.readouterr().err
+    assert result.outcome == "ok"
+    assert "op=tally_trim" in err
+    assert "outcome=error" in err
+    assert "idempotency_key=old " in ledger.read_text()
 
 
 def test_an_empty_key_argument_is_a_lookup_not_the_full_tally(
