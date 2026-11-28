@@ -636,7 +636,7 @@ def test_manifest_identity_and_destinations():
     assert declared == {"urls4irl_ops"}
     for heartbeat in manifest["heartbeats"]:
         assert set(heartbeat["destinations"]) <= declared
-    assert "routes" not in manifest
+    assert manifest["routes"] == [{"channel": "ops", "destinations": ["urls4irl_ops"]}]
 
 
 def test_manifest_env_references_are_supplied_by_the_exchange_step():

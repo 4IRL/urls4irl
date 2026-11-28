@@ -24,14 +24,37 @@ Contracts:
   tests patch ``urllib.request.OpenerDirector.open``. ``NOTIFS_BASE_URL`` must be
   ``https`` (otherwise ``outcome=error`` and no request is made).
 
+Ops alerts (``lane=ops``):
+- ``send_message(text, idempotency_key=, kind=, channel="ops")`` POSTs
+  ``/v1/messages`` and returns ``SendResult(accepted, outcome)``; it never raises.
+  ``accepted`` is true only for a 202 whose message status is ``pending`` or
+  ``delivered`` (outcomes ``ok``/``duplicate``). Other outcomes: ``unrouted``,
+  ``status_<status>``, ``http_<code>``, ``timeout``, ``error``, ``skip``,
+  ``missing_key``.
+- Text scrub (the hub answers 400 otherwise): control characters other than tab,
+  LF and CR become spaces, characters that do not encode as UTF-8 are dropped,
+  then the text is cut to 4096 UTF-8 bytes on a character boundary, ending in an
+  ellipsis. Text that is blank after the scrub is refused locally (``error``).
+- ``lookup_message(idempotency_key)`` GETs ``/v1/messages?app_id=&idempotency_key=``
+  and returns ``LookupResult(outcome, delivery_states)``; a 404 is ``not_found``.
+- Every send logs one ``notifs_hub lane=ops op=send ...`` stderr line (lookups log
+  ``op=lookup``). Whitespace/control characters in key, kind and channel are ``_``
+  in the line only. Every send attempt except ``skip`` is also appended to
+  ``OPS_SEND_LEDGER`` (the weekly tally reads it). The ledger is append-only and
+  UNBOUNDED: nothing prunes it, an operator may trim old lines by hand. The
+  directory is never created and a write failure is logged, never raised.
+
 CLI: ``python notifs_hub.py ping <check> [--fail]`` always exits 0.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -48,6 +71,13 @@ MASK: str = "***"
 # Cloudflare blocks urllib's default "Python-urllib/x.y" User-Agent with a 403
 # (error 1010) before Access sees the request (#1058), so every ping names itself.
 USER_AGENT: str = f"{APP_ID}-notifs-hub/1"
+OPS_SEND_LEDGER: Path = Path("/app/workflow_logs/notifs-ops-sends.log")
+DISPLAY_BODY_MAX_BYTES: int = 4096
+ELLIPSIS: str = "…"
+_ACCEPTED_STATUSES: frozenset[str] = frozenset({"pending", "delivered"})
+_IDEMPOTENCY_KEY_RE = re.compile(r"[\x21-\x7e]{1,200}")
+_TOKEN_UNSAFE_RE = re.compile(r"[\s\x00-\x1f\x7f-\x9f]")
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f  ]")
 
 
 class Credentials(NamedTuple):
@@ -245,6 +275,300 @@ def safe_ping(
             ),
         )
         return False
+
+
+class SendResult(NamedTuple):
+    accepted: bool
+    outcome: str
+
+
+class LookupResult(NamedTuple):
+    outcome: str
+    delivery_states: tuple[str, ...]
+
+
+class _Prelude(NamedTuple):
+    credentials: Credentials | None
+    base_url: str
+    outcome: str  # "" when the request may be built
+    error: str
+
+
+def _prelude() -> _Prelude:
+    """Gate, credentials and base URL checks, in the fixed order."""
+    if _resolve_env("PRODUCTION") != "true":
+        return _Prelude(None, "", "skip", "")
+    credentials: Credentials | None = None
+    key_dir_value = _resolve_env("NOTIFS_KEY_DIR")
+    if key_dir_value:
+        credentials = read_credentials(Path(key_dir_value))
+    if credentials is None:
+        return _Prelude(None, "", "missing_key", "missing key")
+    base_url = _resolve_env("NOTIFS_BASE_URL").rstrip("/")
+    if not base_url:
+        return _Prelude(credentials, "", "error", "NOTIFS_BASE_URL is not set")
+    if not base_url.lower().startswith("https://"):
+        return _Prelude(credentials, "", "error", "NOTIFS_BASE_URL must use https")
+    return _Prelude(credentials, base_url, "", "")
+
+
+def _scrub_text(text: str) -> str:
+    """Make ``text`` valid for the hub's ``display.body`` (see module docstring)."""
+    replaced = "".join(
+        " " if _is_refused_control(character) else character for character in text
+    )
+    encoded = replaced.encode("utf-8", errors="ignore")
+    if len(encoded) <= DISPLAY_BODY_MAX_BYTES:
+        return encoded.decode("utf-8")
+    ellipsis_bytes = ELLIPSIS.encode("utf-8")
+    cut = encoded[: DISPLAY_BODY_MAX_BYTES - len(ellipsis_bytes)]
+    return cut.decode("utf-8", errors="ignore") + ELLIPSIS
+
+
+def _is_refused_control(character: str) -> bool:
+    code_point = ord(character)
+    if character in "\t\n\r":
+        return False
+    return code_point < 0x20 or 0x7F <= code_point <= 0x9F
+
+
+def _token(value: str) -> str:
+    """Single-line, whitespace-free form of ``value`` for a log token."""
+    return _TOKEN_UNSAFE_RE.sub("_", value) or "_"
+
+
+def _line_error(error: str) -> str:
+    return _CONTROL_RE.sub(" ", error)
+
+
+def _write_ops_line(
+    *,
+    op: str,
+    channel: str,
+    kind: str,
+    idempotency_key: str,
+    outcome: str,
+    started: float,
+    error: str,
+    secrets: tuple[str, ...],
+) -> None:
+    """Log one ``lane=ops`` line; production sends are also appended to the ledger."""
+    line = (
+        f"notifs_hub lane=ops op={op} ts={int(time.time())} "
+        f"channel={_token(channel)} kind={_token(kind)} "
+        f"idempotency_key={_token(idempotency_key)} path=hub outcome={outcome} "
+        f"duration_ms={int((time.monotonic() - started) * 1000)} "
+        f"error={_line_error(_mask(error, secrets))}"
+    )
+    try:
+        print(line, file=sys.stderr)
+    except OSError, ValueError:
+        pass  # a closed stderr must not cost the ledger line
+    if op != "send" or outcome == "skip":
+        return
+    try:
+        with open(OPS_SEND_LEDGER, "a", encoding="utf-8") as ledger:
+            ledger.write(line + "\n")
+    except OSError as ledger_error:
+        print(
+            f"notifs_hub lane=ops op=ledger outcome=error ts={int(time.time())} "
+            f"error={_line_error(_mask(str(ledger_error), secrets))}",
+            file=sys.stderr,
+        )
+
+
+def _classify_exception(exc: Exception) -> tuple[str, str]:
+    """Return ``(outcome, error text)`` for a transport or HTTP failure."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return f"http_{exc.code}", str(exc)
+    if isinstance(exc, TimeoutError):
+        return "timeout", str(exc)
+    if isinstance(exc, urllib.error.URLError):
+        is_timeout = isinstance(exc.reason, TimeoutError)
+        return ("timeout" if is_timeout else "error"), str(exc)
+    return "error", f"{type(exc).__name__}: {exc}"
+
+
+def _headers(credentials: Credentials) -> dict[str, str]:
+    return {
+        "CF-Access-Client-Id": credentials.access_client_id,
+        "CF-Access-Client-Secret": credentials.access_client_secret,
+        "Authorization": f"Bearer {credentials.key}",
+        "User-Agent": USER_AGENT,
+    }
+
+
+def _read_json_object(response: Any) -> dict[str, Any]:
+    """Parse the response body as a JSON object ({} when it is anything else)."""
+    try:
+        parsed = json.loads(response.read())
+    except ValueError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _send_once(
+    *,
+    text: str,
+    idempotency_key: str,
+    kind: str,
+    channel: str,
+    timeout_seconds: float,
+    secrets_box: list[str],
+) -> tuple[SendResult, str]:
+    prelude = _prelude()
+    if prelude.credentials is not None:
+        secrets_box.extend(_secrets_of(prelude.credentials))
+    if prelude.outcome:
+        return SendResult(False, prelude.outcome), prelude.error
+    credentials = prelude.credentials
+    assert credentials is not None
+    if not _IDEMPOTENCY_KEY_RE.fullmatch(idempotency_key):
+        return SendResult(False, "error"), "invalid idempotency_key"
+    body_text = _scrub_text(text)
+    if not body_text.strip():
+        return SendResult(False, "error"), "blank text"
+    body = {
+        "app_id": APP_ID,
+        "channel": channel,
+        "idempotency_key": idempotency_key,
+        "payload": {"kind": kind},
+        "display": {"body": body_text},
+    }
+    request = urllib.request.Request(
+        prelude.base_url + "/v1/messages",
+        data=json.dumps(body).encode("utf-8"),
+        method="POST",
+        headers={**_headers(credentials), "Content-Type": "application/json"},
+    )
+    opener = urllib.request.build_opener(_RefuseRedirects)
+    with opener.open(request, timeout=timeout_seconds) as response:
+        status = response.status
+        parsed = _read_json_object(response) if status == 202 else {}
+    if status != 202:
+        return SendResult(False, f"http_{status}"), ""
+    message = parsed.get("message")
+    message_status = message.get("status") if isinstance(message, dict) else None
+    if not isinstance(message_status, str) or not message_status:
+        return SendResult(False, "status_unknown"), ""
+    if message_status == "unrouted":
+        return SendResult(False, "unrouted"), ""
+    if message_status in _ACCEPTED_STATUSES:
+        duplicate = parsed.get("duplicate") is True
+        return SendResult(True, "duplicate" if duplicate else "ok"), ""
+    return SendResult(False, f"status_{message_status}"), ""
+
+
+def send_message(
+    text: str,
+    *,
+    idempotency_key: str,
+    kind: str,
+    channel: str = "ops",
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+) -> SendResult:
+    """POST an alert to the hub; never raises (every failure is a logged outcome)."""
+    started = time.monotonic()
+    secrets_box: list[str] = []
+    error = ""
+    try:
+        result, error = _send_once(
+            text=text,
+            idempotency_key=idempotency_key,
+            kind=kind,
+            channel=channel,
+            timeout_seconds=timeout_seconds,
+            secrets_box=secrets_box,
+        )
+    except Exception as exc:  # noqa: BLE001 - an alert send must never raise
+        outcome, error = _classify_exception(exc)
+        result = SendResult(False, outcome)
+    try:
+        _write_ops_line(
+            op="send",
+            channel=channel,
+            kind=kind,
+            idempotency_key=idempotency_key,
+            outcome=result.outcome,
+            started=started,
+            error=error,
+            secrets=tuple(secrets_box),
+        )
+    except Exception:  # noqa: BLE001 - logging must never raise either
+        pass
+    return result
+
+
+def _lookup_once(
+    *, idempotency_key: str, timeout_seconds: float, secrets_box: list[str]
+) -> tuple[LookupResult, str]:
+    prelude = _prelude()
+    if prelude.credentials is not None:
+        secrets_box.extend(_secrets_of(prelude.credentials))
+    if prelude.outcome:
+        return LookupResult(prelude.outcome, ()), prelude.error
+    credentials = prelude.credentials
+    assert credentials is not None
+    query = urllib.parse.urlencode(
+        {"app_id": APP_ID, "idempotency_key": idempotency_key}
+    )
+    request = urllib.request.Request(
+        f"{prelude.base_url}/v1/messages?{query}",
+        method="GET",
+        headers=_headers(credentials),
+    )
+    opener = urllib.request.build_opener(_RefuseRedirects)
+    try:
+        with opener.open(request, timeout=timeout_seconds) as response:
+            status = response.status
+            parsed = _read_json_object(response) if status == 200 else {}
+    except urllib.error.HTTPError as http_error:
+        if http_error.code == 404:
+            return LookupResult("not_found", ()), ""
+        raise
+    if status != 200:
+        return LookupResult(f"http_{status}", ()), ""
+    message = parsed.get("message")
+    deliveries = message.get("deliveries") if isinstance(message, dict) else None
+    states: list[str] = []
+    if isinstance(deliveries, list):
+        for delivery in deliveries:
+            state = delivery.get("state") if isinstance(delivery, dict) else None
+            if isinstance(state, str):
+                states.append(state)
+    return LookupResult("ok", tuple(states)), ""
+
+
+def lookup_message(
+    idempotency_key: str, *, timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+) -> LookupResult:
+    """Look a sent message up by its idempotency key; never raises."""
+    started = time.monotonic()
+    secrets_box: list[str] = []
+    error = ""
+    try:
+        result, error = _lookup_once(
+            idempotency_key=idempotency_key,
+            timeout_seconds=timeout_seconds,
+            secrets_box=secrets_box,
+        )
+    except Exception as exc:  # noqa: BLE001 - a lookup must never raise
+        outcome, error = _classify_exception(exc)
+        result = LookupResult(outcome, ())
+    try:
+        _write_ops_line(
+            op="lookup",
+            channel="-",
+            kind="-",
+            idempotency_key=idempotency_key,
+            outcome=result.outcome,
+            started=started,
+            error=error,
+            secrets=tuple(secrets_box),
+        )
+    except Exception:  # noqa: BLE001
+        pass
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:

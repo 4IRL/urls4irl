@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import email.message
 import io
+import json
 import urllib.error
 import urllib.request
 import urllib.response
@@ -558,3 +559,625 @@ def test_module_is_stdlib_only():
         Path(notifs_hub.__file__),
         ("requests", "redis", "flask", "backend", "yaml", "sqlalchemy"),
     )
+
+
+def test_module_reads_no_notification_url():
+    """
+    GIVEN scripts/notifs_hub.py
+    WHEN its source is scanned
+    THEN it never names NOTIFICATION_URL (the webhook env is not the hub's concern).
+    """
+    assert "NOTIFICATION_URL" not in Path(notifs_hub.__file__).read_text()
+
+
+# --- ops lane: send_message / lookup_message ---------------------------------
+
+_KEY_ID = "daily:BACKUP:failed:scheduled:2026-11-28:1800000000"
+
+
+@pytest.fixture(autouse=True)
+def ledger(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    path = tmp_path / "notifs-ops-sends.log"
+    monkeypatch.setattr(notifs_hub, "OPS_SEND_LEDGER", path)
+    return path
+
+
+def _json_response(
+    status: int, body: dict[str, Any] | bytes | None = None
+) -> MagicMock:
+    response = _ok_response(status)
+    if isinstance(body, bytes):
+        response.read.return_value = body
+    else:
+        response.read.return_value = json.dumps(body or {}).encode()
+    return response
+
+
+def _accepted(message_status: str = "pending", duplicate: bool = False) -> MagicMock:
+    return _json_response(
+        202, {"message": {"status": message_status}, "duplicate": duplicate}
+    )
+
+
+def _send(text: str = "hello", **overrides: Any) -> notifs_hub.SendResult:
+    params: dict[str, Any] = {"idempotency_key": _KEY_ID, "kind": "daily_step"}
+    params.update(overrides)
+    return notifs_hub.send_message(text, **params)
+
+
+def _sent_body(urlopen_mock: MagicMock) -> dict[str, Any]:
+    return json.loads(_sent_request(urlopen_mock).data.decode("utf-8"))
+
+
+def test_send_url_method_headers_and_exact_body(
+    configured: Path, urlopen: MagicMock, ledger: Path
+):
+    """
+    GIVEN a configured production environment
+    WHEN a message with newline, tab, CR and a quote is sent
+    THEN the POST carries the auth headers and the exact JSON body, text intact.
+    """
+    urlopen.return_value = _accepted()
+    text = 'line1\nline2\tx\r"quoted"'
+    result = _send(text)
+    assert result == notifs_hub.SendResult(True, "ok")
+    request = _sent_request(urlopen)
+    assert request.full_url == f"{_BASE_URL}/v1/messages"
+    assert request.get_method() == "POST"
+    assert request.get_header("Content-type") == "application/json"
+    assert request.get_header("Cf-access-client-id") == _CLIENT_ID
+    assert request.get_header("Cf-access-client-secret") == _CLIENT_SECRET
+    assert request.get_header("Authorization") == f"Bearer {_KEY}"
+    assert request.get_header("User-agent") == notifs_hub.USER_AGENT
+    assert _sent_body(urlopen) == {
+        "app_id": "urls4irl",
+        "channel": "ops",
+        "idempotency_key": _KEY_ID,
+        "payload": {"kind": "daily_step"},
+        "display": {"body": text},
+    }
+
+
+def test_send_truncates_on_a_multibyte_boundary(configured: Path, urlopen: MagicMock):
+    """
+    GIVEN text of 3-byte characters longer than 4096 bytes
+    WHEN it is sent
+    THEN the body is valid UTF-8, at most 4096 bytes and ends in an ellipsis.
+    """
+    urlopen.return_value = _accepted()
+    _send("€" * 3000)
+    body_text = _sent_body(urlopen)["display"]["body"]
+    assert body_text == "€" * 1364 + "…"
+    assert len(body_text.encode("utf-8")) == 4095
+
+
+def test_send_truncates_four_byte_characters_without_splitting_one(
+    configured: Path, urlopen: MagicMock
+):
+    """
+    GIVEN text of 4-byte characters longer than 4096 bytes
+    WHEN it is sent
+    THEN the cut lands on a character boundary (no replacement characters).
+    """
+    urlopen.return_value = _accepted()
+    _send("\U0001f600" * 2000)
+    body_text = _sent_body(urlopen)["display"]["body"]
+    assert body_text == "\U0001f600" * 1023 + "…"
+    assert len(body_text.encode("utf-8")) <= 4096
+
+
+def test_send_scrubs_before_cutting(configured: Path, urlopen: MagicMock):
+    """
+    GIVEN an ESC followed by over-length text
+    WHEN it is sent
+    THEN the ESC is a space, and the result is cut to at most 4096 bytes with an ellipsis.
+    """
+    urlopen.return_value = _accepted()
+    _send("\x1b" + "a" * 5000)
+    body_text = _sent_body(urlopen)["display"]["body"]
+    assert body_text.startswith(" a")
+    assert body_text.endswith("…")
+    assert len(body_text.encode("utf-8")) <= 4096
+
+
+@pytest.mark.parametrize(
+    ("character", "expected"),
+    [
+        ("\x1f", " "),
+        ("\x20", " "),
+        ("\x9f", " "),
+        ("\xa0", "\xa0"),
+        (" ", " "),
+    ],
+)
+def test_send_scrub_boundaries(
+    configured: Path, urlopen: MagicMock, character: str, expected: str
+):
+    """
+    GIVEN a character at the edge of the refused control ranges
+    WHEN it is sent between two letters
+    THEN only U+0000-U+001F and U+007F-U+009F (minus tab/LF/CR) are replaced.
+    """
+    urlopen.return_value = _accepted()
+    _send(f"a{character}b")
+    assert _sent_body(urlopen)["display"]["body"] == f"a{expected}b"
+
+
+def test_timeout_seconds_is_forwarded(configured: Path, urlopen: MagicMock):
+    """
+    GIVEN an explicit timeout and the default
+    WHEN a message is sent and a key looked up
+    THEN the opener receives that timeout, the default otherwise.
+    """
+    urlopen.return_value = _accepted()
+    _send(timeout_seconds=3.0)
+    assert urlopen.call_args.kwargs["timeout"] == 3.0
+    _send()
+    assert urlopen.call_args.kwargs["timeout"] == notifs_hub.DEFAULT_TIMEOUT_SECONDS
+    notifs_hub.lookup_message(_KEY_ID, timeout_seconds=5.0)
+    assert urlopen.call_args.kwargs["timeout"] == 5.0
+    notifs_hub.lookup_message(_KEY_ID)
+    assert urlopen.call_args.kwargs["timeout"] == notifs_hub.DEFAULT_TIMEOUT_SECONDS
+
+
+def test_empty_kind_and_channel_keep_the_tokens_parseable(
+    configured: Path, urlopen: MagicMock, ledger: Path
+):
+    """
+    GIVEN an empty kind and channel
+    WHEN a message is sent
+    THEN the ledger line has "_" tokens, never an empty one.
+    """
+    urlopen.return_value = _accepted()
+    _send(kind="", channel="")
+    assert "channel=_ kind=_ idempotency_key=" in ledger.read_text()
+
+
+def test_closed_stderr_still_writes_the_ledger(
+    configured: Path,
+    urlopen: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    ledger: Path,
+):
+    """
+    GIVEN a stderr whose write raises
+    WHEN a message is sent
+    THEN the send result is unchanged and the ledger line is still written.
+    """
+
+    class _BrokenStream:
+        def write(self, _text: str) -> int:
+            raise OSError("closed")
+
+        def flush(self) -> None:
+            raise OSError("closed")
+
+    urlopen.return_value = _accepted()
+    monkeypatch.setattr("sys.stderr", _BrokenStream())
+    assert _send() == notifs_hub.SendResult(True, "ok")
+    assert "outcome=ok" in ledger.read_text()
+
+
+def test_send_does_not_cut_text_that_fits(configured: Path, urlopen: MagicMock):
+    """
+    GIVEN text of exactly 4096 bytes
+    WHEN it is sent
+    THEN it arrives uncut.
+    """
+    urlopen.return_value = _accepted()
+    _send("a" * 4096)
+    assert _sent_body(urlopen)["display"]["body"] == "a" * 4096
+
+
+def test_send_scrubs_control_characters_and_surrogates(
+    configured: Path, urlopen: MagicMock
+):
+    """
+    GIVEN text with ESC, NUL, VT, DEL, a C1 control and a lone surrogate
+    WHEN it is sent
+    THEN the controls are spaces, the surrogate is dropped, the body is valid UTF-8.
+    """
+    urlopen.return_value = _accepted()
+    _send("a\x1b[31mb\x00c\x0bd\x7fe\x85f\ud800g\th\ni\rj")
+    raw = _sent_request(urlopen).data
+    raw.decode("utf-8")
+    body_text = json.loads(raw)["display"]["body"]
+    assert body_text == "a [31mb c d e fg\th\ni\rj"
+    assert len(body_text.encode("utf-8")) <= 4096
+
+
+@pytest.mark.parametrize("text", ["", "   ", "\x00\x1b \x7f", "\ud800", "\t\n\r"])
+def test_send_blank_after_scrub_sends_nothing(
+    configured: Path, urlopen: MagicMock, text: str
+):
+    """
+    GIVEN text that is blank once scrubbed
+    WHEN it is sent
+    THEN no request is made and the outcome is error.
+    """
+    assert _send(text) == notifs_hub.SendResult(False, "error")
+    urlopen.assert_not_called()
+
+
+@pytest.mark.parametrize("value", [None, "false", "TRUE", "1", ""])
+def test_send_production_gate_is_exact_true(
+    configured: Path,
+    urlopen: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+    ledger: Path,
+    value: str | None,
+):
+    """
+    GIVEN PRODUCTION not exactly "true", key files and NOTIFICATION_URL present
+    WHEN a message is sent and a key looked up
+    THEN there are zero requests, one skip line each and no ledger line.
+    """
+    monkeypatch.setenv("NOTIFICATION_URL", "https://discord.example.test/hook")
+    if value is None:
+        monkeypatch.delenv("PRODUCTION")
+    else:
+        monkeypatch.setenv("PRODUCTION", value)
+    assert _send() == notifs_hub.SendResult(False, "skip")
+    assert notifs_hub.lookup_message(_KEY_ID) == notifs_hub.LookupResult("skip", ())
+    urlopen.assert_not_called()
+    err = capsys.readouterr().err
+    assert err.count("outcome=skip") == 2
+    assert not ledger.exists()
+
+
+def test_send_rereads_the_key_per_call(configured: Path, urlopen: MagicMock):
+    """
+    GIVEN a key rotated between two sends
+    WHEN both are sent
+    THEN each request carries the key on disk at that moment.
+    """
+    urlopen.return_value = _accepted()
+    _send()
+    assert _sent_request(urlopen).get_header("Authorization") == f"Bearer {_KEY}"
+    _write_key_dir(configured, key="dak_rotated")
+    _send()
+    assert _sent_request(urlopen).get_header("Authorization") == "Bearer dak_rotated"
+
+
+def test_send_missing_key_base_url_and_invalid_inputs_make_no_request(
+    configured: Path,
+    urlopen: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    ledger: Path,
+):
+    """
+    GIVEN each local failure in turn
+    WHEN a message is sent
+    THEN no request is made and the outcome is the documented one.
+    """
+    assert _send(idempotency_key="has space") == notifs_hub.SendResult(False, "error")
+    assert _send(idempotency_key="") == notifs_hub.SendResult(False, "error")
+    assert _send(idempotency_key="k" * 201) == notifs_hub.SendResult(False, "error")
+    assert _send(idempotency_key="line\n") == notifs_hub.SendResult(False, "error")
+    monkeypatch.setenv("NOTIFS_BASE_URL", "http://hub.example.test")
+    assert _send() == notifs_hub.SendResult(False, "error")
+    monkeypatch.delenv("NOTIFS_BASE_URL")
+    assert _send() == notifs_hub.SendResult(False, "error")
+    monkeypatch.delenv("NOTIFS_KEY_DIR")
+    assert _send() == notifs_hub.SendResult(False, "missing_key")
+    urlopen.assert_not_called()
+    ledger_lines = ledger.read_text().splitlines()
+    assert len(ledger_lines) == 7
+    assert "outcome=missing_key" in ledger_lines[-1]
+
+
+@pytest.mark.parametrize(
+    ("message_status", "duplicate", "accepted", "outcome"),
+    [
+        ("pending", False, True, "ok"),
+        ("delivered", False, True, "ok"),
+        ("pending", True, True, "duplicate"),
+        ("delivered", True, True, "duplicate"),
+        ("unrouted", False, False, "unrouted"),
+        ("unrouted", True, False, "unrouted"),
+        ("dead", False, False, "status_dead"),
+        ("release_failed", False, False, "status_release_failed"),
+        ("partial", True, False, "status_partial"),
+        ("scheduled", True, False, "status_scheduled"),
+        ("cancelled", True, False, "status_cancelled"),
+    ],
+)
+def test_send_classifies_the_message_status(
+    configured: Path,
+    urlopen: MagicMock,
+    capsys,
+    message_status: str,
+    duplicate: bool,
+    accepted: bool,
+    outcome: str,
+):
+    """
+    GIVEN a 202 carrying each message status, new or duplicate
+    WHEN a message is sent
+    THEN accepted is true only for pending/delivered and the outcome names the status.
+    """
+    urlopen.return_value = _accepted(message_status, duplicate)
+    assert _send() == notifs_hub.SendResult(accepted, outcome)
+    assert f"outcome={outcome} " in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"message": {}},
+        {"message": "x"},
+        {"message": {"status": 5}},
+        {"message": {"status": ""}},
+        b"not json",
+    ],
+)
+def test_send_202_without_a_status_is_status_unknown(
+    configured: Path, urlopen: MagicMock, body: Any
+):
+    """
+    GIVEN a 202 with no usable message status
+    WHEN a message is sent
+    THEN the outcome is status_unknown and not accepted.
+    """
+    urlopen.return_value = _json_response(202, body)
+    assert _send() == notifs_hub.SendResult(False, "status_unknown")
+
+
+def test_send_non_202_success_status_is_http_code(configured: Path, urlopen: MagicMock):
+    """
+    GIVEN the hub answering 200 to a send
+    WHEN a message is sent
+    THEN it is not accepted (http_200).
+    """
+    urlopen.return_value = _json_response(200, {"message": {"status": "pending"}})
+    assert _send() == notifs_hub.SendResult(False, "http_200")
+
+
+@pytest.mark.parametrize(
+    ("error", "outcome"),
+    [
+        (urllib.error.HTTPError(_BASE_URL, 400, "Bad", {}, None), "http_400"),  # type: ignore[arg-type]
+        (urllib.error.HTTPError(_BASE_URL, 401, "Unauth", {}, None), "http_401"),  # type: ignore[arg-type]
+        (urllib.error.HTTPError(_BASE_URL, 500, "Boom", {}, None), "http_500"),  # type: ignore[arg-type]
+        (urllib.error.HTTPError(_BASE_URL, 302, "Found", {}, None), "http_302"),  # type: ignore[arg-type]
+        (urllib.error.URLError("refused"), "error"),
+        (urllib.error.URLError(TimeoutError("t")), "timeout"),
+        (TimeoutError("t"), "timeout"),
+        (OSError("boom"), "error"),
+        (RuntimeError("unexpected"), "error"),
+    ],
+)
+def test_send_failures_are_outcomes_never_raised(
+    configured: Path, urlopen: MagicMock, error: Exception, outcome: str
+):
+    """
+    GIVEN a transport, HTTP or unexpected error
+    WHEN a message is sent
+    THEN it returns not-accepted with the outcome and never raises.
+    """
+    urlopen.side_effect = error
+    assert _send() == notifs_hub.SendResult(False, outcome)
+
+
+def test_send_redirect_is_refused_and_never_followed():
+    """
+    GIVEN the redirect-refusing handler
+    WHEN it is asked to build a redirect request
+    THEN it declines, so a 3xx surfaces as an HTTP error.
+    """
+    handler = notifs_hub._RefuseRedirects()
+    assert handler.redirect_request() is None
+
+
+def test_send_writes_one_log_line_and_one_ledger_line(
+    configured: Path,
+    urlopen: MagicMock,
+    capsys: pytest.CaptureFixture[str],
+    ledger: Path,
+):
+    """
+    GIVEN a production send
+    WHEN it is accepted
+    THEN stderr and the ledger each carry the same single ops line.
+    """
+    urlopen.return_value = _accepted()
+    _send()
+    err_lines = [
+        line for line in capsys.readouterr().err.splitlines() if "lane=ops" in line
+    ]
+    ledger_lines = ledger.read_text().splitlines()
+    assert err_lines == ledger_lines
+    [line] = ledger_lines
+    assert line.startswith("notifs_hub lane=ops op=send ts=")
+    assert (
+        f"channel=ops kind=daily_step idempotency_key={_KEY_ID} path=hub "
+        "outcome=ok duration_ms="
+    ) in line
+    assert line.endswith("error=")
+
+
+def test_failed_sends_are_ledgered_too(
+    configured: Path, urlopen: MagicMock, ledger: Path
+):
+    """
+    GIVEN a failing and an unrouted send
+    WHEN they are sent
+    THEN each leaves exactly one ledger line with its outcome.
+    """
+    urlopen.side_effect = urllib.error.HTTPError(_BASE_URL, 500, "x", {}, None)  # type: ignore[arg-type]
+    _send()
+    urlopen.side_effect = None
+    urlopen.return_value = _accepted("unrouted")
+    _send()
+    lines = ledger.read_text().splitlines()
+    assert len(lines) == 2
+    assert "outcome=http_500" in lines[0]
+    assert "outcome=unrouted" in lines[1]
+
+
+def test_unwritable_ledger_is_swallowed(
+    configured: Path,
+    urlopen: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys,
+):
+    """
+    GIVEN a ledger whose directory does not exist
+    WHEN a message is sent
+    THEN the send still returns its result, no directory is created and one
+    op=ledger error line is logged.
+    """
+    missing = tmp_path / "no-such-dir" / "ledger.log"
+    monkeypatch.setattr(notifs_hub, "OPS_SEND_LEDGER", missing)
+    urlopen.return_value = _accepted()
+    assert _send() == notifs_hub.SendResult(True, "ok")
+    assert not missing.parent.exists()
+    err = capsys.readouterr().err
+    assert err.count("op=ledger outcome=error") == 1
+
+
+def test_send_log_lines_never_contain_key_or_secret(
+    configured: Path, urlopen: MagicMock, capsys, ledger: Path
+):
+    """
+    GIVEN transport errors embedding the bearer key and Access secret
+    WHEN sends and a lookup fail
+    THEN neither value reaches stderr or the ledger.
+    """
+    urlopen.side_effect = urllib.error.URLError(f"bad {_KEY} and {_CLIENT_SECRET}")
+    _send()
+    notifs_hub.lookup_message(_KEY_ID)
+    urlopen.side_effect = OSError(f"{_CLIENT_SECRET}{_KEY}")
+    _send()
+    combined = capsys.readouterr().err + ledger.read_text()
+    assert _KEY not in combined
+    assert _CLIENT_SECRET not in combined
+    # three stderr lines, and the two send lines again in the ledger
+    assert combined.count("outcome=error") == 5
+
+
+def test_free_form_tokens_stay_on_one_line(
+    configured: Path, urlopen: MagicMock, capsys, ledger: Path
+):
+    """
+    GIVEN a key, kind and channel with spaces, newlines and control characters and
+    an error text spanning lines
+    WHEN the send is refused locally, and again when the transport fails
+    THEN each attempt is one line with "_" in the tokens and a flat error text.
+    """
+    _send(idempotency_key="a b\nc\x1bd", kind="my job\n2", channel="o p\tq")
+    urlopen.side_effect = OSError("line1\nline2\x1b[0m\rline3")
+    _send()
+    urlopen.assert_called_once()
+    lines = ledger.read_text().splitlines()
+    assert len(lines) == 2
+    assert (
+        "channel=o_p_q kind=my_job_2 idempotency_key=a_b_c_d path=hub outcome=error"
+        in lines[0]
+    )
+    assert "error=OSError: line1 line2 [0m line3" in lines[1]
+    assert len(capsys.readouterr().err.splitlines()) == 2
+
+
+def test_lookup_ok_with_states_url_and_headers(
+    configured: Path, urlopen: MagicMock, capsys, ledger: Path
+):
+    """
+    GIVEN the hub answering 200 with two deliveries
+    WHEN a key with reserved characters is looked up
+    THEN the GET is URL-encoded, authenticated, returns the states and is not ledgered.
+    """
+    urlopen.return_value = _json_response(
+        200, {"message": {"deliveries": [{"state": "sent"}, {"state": "dead"}, {}]}}
+    )
+    result = notifs_hub.lookup_message("a&b=c d")
+    assert result == notifs_hub.LookupResult("ok", ("sent", "dead"))
+    request = _sent_request(urlopen)
+    assert request.get_method() == "GET"
+    assert request.full_url == (
+        f"{_BASE_URL}/v1/messages?app_id=urls4irl&idempotency_key=a%26b%3Dc+d"
+    )
+    assert request.get_header("Authorization") == f"Bearer {_KEY}"
+    assert request.get_header("Cf-access-client-id") == _CLIENT_ID
+    assert request.get_header("User-agent") == notifs_hub.USER_AGENT
+    assert "lane=ops op=lookup" in capsys.readouterr().err
+    assert not ledger.exists()
+
+
+def test_lookup_free_form_key_logs_one_line(
+    configured: Path, urlopen: MagicMock, capsys
+):
+    """
+    GIVEN a lookup key holding spaces and newlines
+    WHEN it is looked up
+    THEN the log is one line with "_" in the key token.
+    """
+    urlopen.return_value = _json_response(200, {})
+    notifs_hub.lookup_message("a b\nc")
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 1
+    assert "idempotency_key=a_b_c " in lines[0]
+
+
+@pytest.mark.parametrize("body", [{}, {"message": {}}, b"junk"])
+def test_lookup_200_without_deliveries_is_ok_with_no_states(
+    configured: Path, urlopen: MagicMock, body: Any
+):
+    """
+    GIVEN a 200 with no usable deliveries
+    WHEN a key is looked up
+    THEN the outcome is ok with no states.
+    """
+    urlopen.return_value = _json_response(200, body)
+    assert notifs_hub.lookup_message(_KEY_ID) == notifs_hub.LookupResult("ok", ())
+
+
+@pytest.mark.parametrize(
+    ("error", "outcome"),
+    [
+        (urllib.error.HTTPError(_BASE_URL, 404, "NF", {}, None), "not_found"),  # type: ignore[arg-type]
+        (urllib.error.HTTPError(_BASE_URL, 401, "NA", {}, None), "http_401"),  # type: ignore[arg-type]
+        (urllib.error.HTTPError(_BASE_URL, 503, "NA", {}, None), "http_503"),  # type: ignore[arg-type]
+        (urllib.error.URLError("refused"), "error"),
+        (TimeoutError("t"), "timeout"),
+        (RuntimeError("x"), "error"),
+    ],
+)
+def test_lookup_errors_are_outcomes_never_raised(
+    configured: Path, urlopen: MagicMock, error: Exception, outcome: str
+):
+    """
+    GIVEN a 404 or a transport error
+    WHEN a key is looked up
+    THEN it returns the outcome with no states and never raises.
+    """
+    urlopen.side_effect = error
+    assert notifs_hub.lookup_message(_KEY_ID) == notifs_hub.LookupResult(outcome, ())
+
+
+def test_lookup_non_200_status_is_http_code(configured: Path, urlopen: MagicMock):
+    """
+    GIVEN the hub answering 204 to a lookup
+    WHEN a key is looked up
+    THEN the outcome is http_204.
+    """
+    urlopen.return_value = _json_response(204)
+    assert notifs_hub.lookup_message(_KEY_ID) == notifs_hub.LookupResult("http_204", ())
+
+
+def test_lookup_missing_key_and_base_url(
+    configured: Path, urlopen: MagicMock, monkeypatch: pytest.MonkeyPatch
+):
+    """
+    GIVEN no base URL, then no key directory
+    WHEN a key is looked up
+    THEN no request is made and the outcomes are error then missing_key.
+    """
+    monkeypatch.delenv("NOTIFS_BASE_URL")
+    assert notifs_hub.lookup_message(_KEY_ID).outcome == "error"
+    monkeypatch.delenv("NOTIFS_KEY_DIR")
+    assert notifs_hub.lookup_message(_KEY_ID).outcome == "missing_key"
+    urlopen.assert_not_called()
