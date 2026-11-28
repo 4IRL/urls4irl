@@ -94,7 +94,7 @@ exec 2>&1
 
 # Source of this run: "scheduled" (the 1 AM cron) or "manual" (an admin's
 # Trigger Backup action, exported by run_backup_if_requested.py). Surfaced in
-# every Discord message so a manual run is distinguishable from the nightly one.
+# every ops alert so a manual run is distinguishable from the nightly one.
 BACKUP_TRIGGER_SOURCE="${BACKUP_TRIGGER_SOURCE:-scheduled}"
 
 notify_step() {

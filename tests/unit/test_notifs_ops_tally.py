@@ -247,6 +247,21 @@ def test_a_mid_run_missing_key_or_skip_lookup_is_a_lookup_error(
     assert result.unchecked == 2
 
 
+def test_a_kind_token_is_never_parsed_as_the_idempotency_key(ledger: Path):
+    """
+    GIVEN a ledger line whose kind token looks like an idempotency_key field
+    WHEN the ledger is parsed
+    THEN the real key after the fixed channel/kind fields is the one recorded.
+    """
+    ledger.write_text(
+        f"notifs_hub lane=ops op=send ts={_in_window_ts()} channel=ops "
+        "kind=idempotency_key=fake idempotency_key=real path=hub outcome=ok\n"
+    )
+    first_seen, malformed = notifs_ops_tally.parse_ledger(ledger)
+    assert list(first_seen) == ["real"]
+    assert malformed == 0
+
+
 def test_malformed_lines_are_counted_and_skipped(ledger: Path, hub: MagicMock, capsys):
     """
     GIVEN a ledger with garbage, a truncated line, a blank line and one good line

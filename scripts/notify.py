@@ -83,7 +83,7 @@ STATUS_RECOVERED: str = "RECOVERED"
 STATUS_INFO: str = "INFO"
 
 # What kicked off a backup run: the 1 AM cron ("scheduled") or an admin's
-# "Trigger Backup" action ("manual"). Surfaced in every backup Discord message
+# "Trigger Backup" action ("manual"). Surfaced in every backup ops alert
 # so a manual run is distinguishable from the nightly one at a glance.
 TRIGGER_SCHEDULED: str = "scheduled"
 TRIGGER_MANUAL: str = "manual"
@@ -646,7 +646,7 @@ def _build_metrics_redis_client() -> redis.Redis | None:
 
 
 def _build_arg_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Workflow Discord notifier.")
+    parser = argparse.ArgumentParser(description="Workflow ops-alert notifier.")
     parser.add_argument("--summary", action="store_true")
     parser.add_argument("--job")
     parser.add_argument("--status")

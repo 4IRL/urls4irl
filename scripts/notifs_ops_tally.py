@@ -51,7 +51,8 @@ RESULT_LOOKUP_ERROR: str = "lookup_error"
 RESULT_UNCHECKED: str = "unchecked"
 
 _LEDGER_LINE_RE = re.compile(
-    r"^notifs_hub lane=ops op=send ts=(\d+) .*?idempotency_key=(\S+) "
+    r"^notifs_hub lane=ops op=send ts=(\d+) "
+    r"channel=\S+ kind=\S+ idempotency_key=(\S+) path=hub "
 )
 
 
@@ -133,17 +134,6 @@ def run_tally(now: int | None = None) -> TallyResult:
     current = int(time.time()) if now is None else now
     window_start = current - WINDOW_START_SECONDS
     window_end = current - WINDOW_END_SECONDS
-    if notifs_hub._resolve_env("PRODUCTION") != "true":
-        result = TallyResult(0, 0, 0, 0, 0, "skip")
-        _emit(
-            _summary_line(
-                now=current,
-                window_start=window_start,
-                window_end=window_end,
-                result=result,
-            )
-        )
-        return result
     prelude = notifs_hub._prelude()
     if prelude.outcome:
         result = TallyResult(0, 0, 0, 0, 0, prelude.outcome)

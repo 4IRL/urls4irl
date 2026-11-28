@@ -109,7 +109,7 @@ INSERT_SQL: str = (
 GAUGE_LAST_SUCCESS_KEY: str = METRICS_REDIS.GAUGE_LAST_SUCCESS_KEY
 
 # Transition-throttle flag — set on the first failure of an outage and cleared
-# on the first subsequent success, so Discord receives at most one failure
+# on the first subsequent success, so the hub receives at most one failure
 # message and one recovery message per outage rather than a per-run flood.
 GAUGE_FAILURE_FLAG_KEY: str = "metrics:gauge:failure_notified"
 ALERT_TIMEOUT_SECONDS: float = 3.0

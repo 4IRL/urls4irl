@@ -11,7 +11,7 @@
 #
 # Modeled on docker/smoke-test.sh: a single user-defined network, sidecars via
 # `docker run`, one cleanup() behind one `trap cleanup EXIT`. Self-provisions its
-# own Postgres sidecar, so no CI `services:` block is required. Real R2 / Discord
+# own Postgres sidecar, so no CI `services:` block is required. Real R2 / the hub
 # are never contacted (the rclone leg stubs the binary inside the driver).
 set -e
 
@@ -92,7 +92,8 @@ assert_one_heartbeat_line() {
 }
 
 # Start a fresh workflow container for a heartbeat leg: /backups + yesterday's
-# log in place, Discord notifier stubbed, and a cron-like env dump written with
+# log in place, the hub client run with PRODUCTION=true and no key directory
+# (outcome=missing_key), and a cron-like env dump written with
 # PRODUCTION=true, an unreachable hub and NO key directory. $1 = name, $2 = the
 # Postgres password to put in the dump (a wrong one makes the DB backup fail).
 start_heartbeat_leg_container() {
@@ -283,7 +284,8 @@ echo "✅ Leg 5 PASSED: guard notified and aborted before any backup"
 # --- Leg 7: full PRODUCTION=true daily-docker.sh end-to-end ---
 # Exercises the real production flow as one run: build_container_env.py loading
 # /run/secrets → dump → verify → REAL rclone upload to the S3 sidecar → success
-# notification. Only the Discord webhook is stubbed (no external network).
+# notification. The hub client runs with PRODUCTION=true and no key directory
+# (outcome=missing_key), so no external network is used.
 echo "── Leg 7: prod-mode daily-docker.sh end-to-end ──"
 
 # Populate a named volume with the secret files (a named volume lives inside the
