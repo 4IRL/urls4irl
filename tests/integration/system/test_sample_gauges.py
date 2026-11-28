@@ -507,7 +507,12 @@ def test_run_sample_job_sets_failure_flag_then_clears_on_recovery(
                 now_epoch=int(time.time()),
                 notifier=spy_notifier,
             )
-        assert provide_metrics_redis.get(GAUGE_FAILURE_FLAG_KEY) is not None
+        flag_value = provide_metrics_redis.get(GAUGE_FAILURE_FLAG_KEY)
+        assert flag_value is not None
+        assert flag_value.decode().isdigit() and flag_value != b"1"
+        assert spy_notifier.call_args.kwargs["idempotency_key"] == (
+            f"{GAUGE_FAILURE_FLAG_KEY}:{flag_value.decode()}:failure"
+        )
 
         # Recovery: a healthy sample over a clean table clears the flag.
         healthy_pg_conn = build_pg_conn(app)
@@ -520,6 +525,13 @@ def test_run_sample_job_sets_failure_flag_then_clears_on_recovery(
                 notifier=spy_notifier,
             )
             assert provide_metrics_redis.get(GAUGE_FAILURE_FLAG_KEY) is None
+            assert spy_notifier.call_args.kwargs["idempotency_key"] == (
+                f"{GAUGE_FAILURE_FLAG_KEY}:{flag_value.decode()}:recovery"
+            )
+            assert (
+                provide_metrics_redis.get(f"{GAUGE_FAILURE_FLAG_KEY}:recovery_pending")
+                is None
+            )
         finally:
             _truncate_all(healthy_pg_conn)
             healthy_pg_conn.close()

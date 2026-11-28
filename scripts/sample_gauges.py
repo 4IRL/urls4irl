@@ -80,23 +80,19 @@ _gauges_module = _load_module_direct("_metrics_gauges", "backend/metrics/gauges.
 _metrics_strs_module = _load_module_direct(
     "_metrics_strs", "backend/utils/strings/metrics_strs.py"
 )
-_notify_module = _load_module_direct("_notify", "scripts/notify.py")
+# The hub client loads BEFORE notify.py so notify.py reuses
+# sys.modules["_notifs_hub"] and exactly one hub-client instance exists.
 _notifs_hub_module = _load_module_direct("_notifs_hub", "scripts/notifs_hub.py")
+_notify_module = _load_module_direct("_notify", "scripts/notify.py")
 safe_ping = _notifs_hub_module.safe_ping
 GaugeName = _gauges_module.GaugeName
 GAUGE_REGISTRY = _gauges_module.GAUGE_REGISTRY
 build_gauge_sql = _gauges_module.build_gauge_sql
 value_column_for = _gauges_module.value_column_for
 METRICS_REDIS = _metrics_strs_module.METRICS_REDIS
-build_message = _notify_module.build_message
 send = _notify_module.send
-resolve_notification_env = _notify_module.resolve_notification_env
-mark_failure_and_should_notify = _notify_module.mark_failure_and_should_notify
-clear_failure_and_should_notify_recovery = (
-    _notify_module.clear_failure_and_should_notify_recovery
-)
-STATUS_FAILURE = _notify_module.STATUS_FAILURE
-STATUS_RECOVERED = _notify_module.STATUS_RECOVERED
+notify_job_failure = _notify_module.notify_job_failure
+notify_job_success = _notify_module.notify_job_success
 
 CONTAINER_ENVIRONMENT_FILE: str = "/app/container_environment"
 EXECUTE_VALUES_PAGE_SIZE: int = 200
@@ -116,6 +112,7 @@ GAUGE_LAST_SUCCESS_KEY: str = METRICS_REDIS.GAUGE_LAST_SUCCESS_KEY
 # on the first subsequent success, so Discord receives at most one failure
 # message and one recovery message per outage rather than a per-run flood.
 GAUGE_FAILURE_FLAG_KEY: str = "metrics:gauge:failure_notified"
+ALERT_TIMEOUT_SECONDS: float = 3.0
 
 
 def run_sample(
@@ -280,25 +277,25 @@ def run_sample_job(
     try:
         sampled_rows = run_sample(pg_conn=pg_conn, now_epoch=now_epoch)
     except Exception as sample_error:
-        if mark_failure_and_should_notify(redis_client, GAUGE_FAILURE_FLAG_KEY):
-            production, notification_url = resolve_notification_env()
-            message = build_message(
-                job="GAUGE_SAMPLE",
-                status=STATUS_FAILURE,
-                detail=str(sample_error),
-            )
-            notifier(
-                message,
-                production=production,
-                notification_url=notification_url,
-            )
+        notify_job_failure(
+            redis_client,
+            flag_key=GAUGE_FAILURE_FLAG_KEY,
+            job="GAUGE_SAMPLE",
+            detail=str(sample_error),
+            now_epoch=now_epoch,
+            notifier=notifier,
+            timeout_seconds=ALERT_TIMEOUT_SECONDS,
+        )
         raise
 
     _record_sample_success(now_epoch)
-    if clear_failure_and_should_notify_recovery(redis_client, GAUGE_FAILURE_FLAG_KEY):
-        production, notification_url = resolve_notification_env()
-        message = build_message(job="GAUGE_SAMPLE", status=STATUS_RECOVERED)
-        notifier(message, production=production, notification_url=notification_url)
+    notify_job_success(
+        redis_client,
+        flag_key=GAUGE_FAILURE_FLAG_KEY,
+        job="GAUGE_SAMPLE",
+        notifier=notifier,
+        timeout_seconds=ALERT_TIMEOUT_SECONDS,
+    )
     return sampled_rows
 
 

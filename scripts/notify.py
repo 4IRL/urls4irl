@@ -1,16 +1,18 @@
-"""Single source of truth for every workflow-container Discord message.
+"""Single source of truth for every workflow-container ops alert.
 
 The ``workflow`` container's three scheduled jobs (daily backup, every-minute
-metrics flush, hourly gauge sample) all route their Discord notifications
-through this module. It owns message construction, sanitization, environment
-resolution, the daily-summary decision, the point-in-time metrics-health
-snapshot, and the Redis-backed failure/recovery transition decisions.
+metrics flush, hourly gauge sample) all route their alerts through this
+module. It owns message construction, the idempotency keys, the daily-summary
+decision, the point-in-time metrics-health snapshot, and the Redis-backed
+failure/recovery flow (outage-start epoch flag plus a recovery-pending marker).
+Delivery goes through the notification hub client ``notifs_hub.py``; no HTTP
+code lives here.
 
 Stdlib-only plus ``redis`` (already resident in ``/opt/metrics-venv``, the
 workflow venv that has no Flask/SQLAlchemy). Mirrors the
 ``check_flush_liveness.py`` shape: pure decision functions are unit-tested with
 a ``MagicMock`` Redis client and an injected ``now_epoch``; the thin impure
-``send``/``main`` shims handle the real subprocess + Redis I/O.
+``send``/``main`` shims handle the hub call + Redis I/O.
 
 The two sentinel keys this module reads are hardcoded literals (matching the
 ``check_flush_liveness.py`` precedent) because importing ``metrics_strs`` would
@@ -22,18 +24,58 @@ side is caught.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
-import re
-import subprocess
 import sys
 import time
+from collections.abc import Callable
+from pathlib import Path
+from types import ModuleType
 
 import redis
 
+HUB_MODULE_NAME: str = "_notifs_hub"
+
+
+def _load_hub_module() -> ModuleType:
+    """Return the shared hub client, loading it from this file's directory.
+
+    Reuses an already-loaded ``sys.modules["_notifs_hub"]`` (the flush and
+    gauge callers load it before this module) so exactly one hub-client
+    instance exists per process; otherwise side-loads ``notifs_hub.py`` that
+    sits beside this file (``/app/scripts`` in the image, ``scripts/`` in the
+    repo).
+    """
+    existing = sys.modules.get(HUB_MODULE_NAME)
+    if existing is not None:
+        return existing
+    hub_path = Path(__file__).resolve().parent / "notifs_hub.py"
+    spec = importlib.util.spec_from_file_location(HUB_MODULE_NAME, hub_path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not load spec for {hub_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[HUB_MODULE_NAME] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+_notifs_hub = _load_hub_module()
+
 MESSAGE_PREFIX: str = "DOCKER: "
 CONTAINER_ENVIRONMENT_FILE: str = "/app/container_environment"
-RESTRICTED_CURL_BINARY: str = "restricted_curl"
-DISCORD_CONTENT_MAX_CHARS: int = 2000
+RECOVERY_PENDING_TTL_SECONDS: int = 21600
+LEGACY_EPOCH_TOKEN: str = "legacy"
+KIND_FAILURE: str = "failure"
+KIND_RECOVERY: str = "recovery"
+KIND_SUMMARY: str = "summary"
+_ALLOWED_KEY_KINDS: frozenset[str] = frozenset((KIND_FAILURE, KIND_RECOVERY))
+_TERMINAL_DUPLICATE_OUTCOMES: frozenset[str] = frozenset(
+    ("status_dead", "status_partial", "status_cancelled")
+)
+
+# Hub outcome of the most recent ``send()`` call ("" when the client raised).
+# ``notify_job_success`` reads it to spot a terminal duplicate on the retry.
+last_send_outcome: str = ""
 
 STATUS_SUCCESS: str = "SUCCESS"
 STATUS_FAILURE: str = "FAILURE"
@@ -94,53 +136,6 @@ _HEALTH_STATE_UNKNOWN: str = "unknown"
 _MISSING_JOB_STATUS_ERROR: str = "--job and --status are required without --summary"
 
 
-def sanitize_message(raw: str) -> str:
-    """Make ``raw`` safe to interpolate into ``{"content":"<raw>"}`` raw JSON.
-
-    ``restricted_curl`` does no JSON escaping, so any unescaped ``"``, ``\\``,
-    ``}`` or real newline in the message breaks the payload. Transforms, in
-    order:
-
-    1. ``"`` -> ``'`` (avoid JSON quote-escaping entirely).
-    2. ``}`` -> ``)`` (a closing brace in the message would prematurely close
-       the manually-built ``{"content":"<raw>"}`` JSON object in
-       ``restricted-curl.sh``).
-    3. Literal backslash ``\\`` -> ``/`` (neutralize stray backslashes). Runs
-       BEFORE step 4 so the backslash in the newly-introduced ``\\n`` escape is
-       never re-converted.
-    4. Each real newline (0x0A) -> the two-character escape ``\\`` + ``n`` so
-       structural line breaks survive into the JSON as valid ``\\n`` escapes
-       that Discord renders as line breaks.
-    5. ``\\r``, ``\\t`` and any other ASCII control char -> single space; then
-       strip leading/trailing whitespace.
-    6. Collapse runs of spaces to one (the escaped ``\\n`` is not whitespace, so
-       line breaks survive).
-    7. Truncate to ``DISCORD_CONTENT_MAX_CHARS``; if the slice ends in a lone
-       (unpaired) trailing backslash, strip it so it cannot escape the closing
-       quote when a ``\\n`` escape straddles the boundary.
-
-    Examples:
-        >>> sanitize_message("line one\\nline two")
-        'line one\\\\nline two'
-        >>> sanitize_message('file "name\\\\path"')
-        "file 'name/path'"
-        >>> sanitize_message("done}")
-        'done)'
-    """
-    result = raw.replace('"', "'")
-    result = result.replace("}", ")")
-    result = result.replace("\\", "/")
-    result = result.replace("\n", "\\n")
-
-    result = re.sub(r"[\x00-\x1f]", " ", result).strip()
-    result = re.sub(r" {2,}", " ", result)
-
-    result = result[:DISCORD_CONTENT_MAX_CHARS]
-    if result.endswith("\\") and not result.endswith("\\\\"):
-        result = result[:-1]
-    return result
-
-
 def _validate_trigger(trigger: str) -> None:
     """Raise ``ValueError`` for an unexpected trigger token."""
     if trigger not in _ALLOWED_TRIGGERS:
@@ -158,7 +153,7 @@ def build_message(
     The ``(manual)`` marker is inserted only when ``trigger`` is ``"manual"``,
     so an admin-triggered backup failure is distinguishable from a scheduled
     one. The detail clause is only appended when ``detail`` is non-empty. The
-    result is passed through ``sanitize_message`` once. Pure.
+    text is returned raw (the hub client scrubs it). Pure.
     """
     _validate_trigger(trigger)
     message = f"{MESSAGE_PREFIX}{job} {status}"
@@ -166,7 +161,7 @@ def build_message(
         message = f"{message} {MANUAL_TRIGGER_MARKER}"
     if detail:
         message = f"{message} — {detail}"
-    return sanitize_message(message)
+    return message
 
 
 def _remote_glyph(status: str) -> str:
@@ -205,8 +200,7 @@ def build_summary_message(
     failure. Raises ``ValueError`` on an unexpected ``remote_*`` or ``trigger``
     token.
 
-    Returns un-sanitized real-newline text; ``main()`` sanitizes the fully
-    composed message (both sections joined) exactly once. Pure.
+    Returns real-newline text; ``main()`` joins both sections. Pure.
     """
     _validate_trigger(trigger)
     local_failed = (not database_ok) or (not logs_ok)
@@ -324,7 +318,7 @@ def _read_sentinel_epoch(redis_client: redis.Redis, key: str) -> int | None:
 
 
 def read_metrics_health(*, redis_client: redis.Redis | None, now_epoch: int) -> str:
-    """Return the full METRICS SECTION string (real newlines, un-sanitized).
+    """Return the full METRICS SECTION string (real newlines).
 
     Best-effort reads both sentinels (never raises). The section verdict:
     ``HEALTHY`` only when BOTH job states are ``healthy``; ``STALE`` when any
@@ -396,69 +390,238 @@ def _load_env_from_container_dump(path: str | None = None) -> None:
         return
 
 
-def resolve_notification_env() -> tuple[str, str]:
-    """Return ``(production, notification_url)`` from env, falling back to dump.
+def _flow_log_text(value: object) -> str:
+    """Single-line, secret-masked text for a ``notify job=...`` log line."""
+    return _notifs_hub._line_error(_notifs_hub._mask(str(value), ()))
 
-    Reads ``os.environ`` first; for any of ``PRODUCTION`` / ``NOTIFICATION_URL``
-    still missing, merges the container dump then re-reads. Defaults to empty
-    strings when absent.
+
+def _log_flow_error(*, job: str, phase: str, error: object) -> None:
+    """Write one ``notify job=<job> phase=<phase> outcome=error`` stderr line."""
+    print(
+        f"notify job={_notifs_hub._token(job)} phase={phase} outcome=error "
+        f"error={_flow_log_text(error)}",
+        file=sys.stderr,
+    )
+
+
+def send(
+    message: str,
+    *,
+    idempotency_key: str,
+    kind: str,
+    timeout_seconds: float = 10.0,
+) -> int:
+    """Send ``message`` through the hub; return ``0`` unless the send failed.
+
+    ``0`` for an accepted send, a dev ``skip`` and an ``unrouted`` hold (the hub
+    keeps the message and releases it when the route appears, so it counts as
+    accepted for flag, marker and exit-code purposes); ``1`` for every other
+    outcome. Never raises. Records the hub outcome in ``last_send_outcome``
+    (``""`` when the client call itself raised).
     """
-    production = os.environ.get("PRODUCTION")
-    notification_url = os.environ.get("NOTIFICATION_URL")
-    if production is None or notification_url is None:
-        _load_env_from_container_dump()
-        production = os.environ.get("PRODUCTION")
-        notification_url = os.environ.get("NOTIFICATION_URL")
-    return production or "", notification_url or ""
-
-
-def send(message: str, *, production: str, notification_url: str) -> int:
-    """Deliver ``message`` to Discord via ``restricted_curl``; never raises.
-
-    In dev (``production != "true"``) the message is echoed with the ``IGNORE``
-    prefix and ``0`` returned without shelling out. In production with a webhook
-    URL, ``restricted_curl POST <url> <message>`` is run and its returncode
-    returned; an empty URL returns ``1``.
-    """
-    if production != "true":
-        print(f"IGNORE, IN DEVELOPMENT: {message}")
-        return 0
-    if not notification_url:
-        return 1
+    global last_send_outcome
+    last_send_outcome = ""
     try:
-        completed = subprocess.run(
-            [RESTRICTED_CURL_BINARY, "POST", notification_url, message],
-            check=False,
+        result = _notifs_hub.send_message(
+            message,
+            idempotency_key=idempotency_key,
+            kind=kind,
+            timeout_seconds=timeout_seconds,
         )
-    except OSError as os_error:
+    except Exception as error:  # noqa: BLE001 - an alert must never raise
         print(
-            f"Failed to invoke {RESTRICTED_CURL_BINARY}: {os_error}",
+            f"notify send outcome=error error={_flow_log_text(error)}",
             file=sys.stderr,
         )
         return 1
-    return completed.returncode
+    last_send_outcome = result.outcome
+    if result.accepted or result.outcome in ("skip", "unrouted"):
+        return 0
+    return 1
+
+
+def _decode(raw_value: object) -> str:
+    if isinstance(raw_value, bytes):
+        return raw_value.decode("utf-8", errors="replace")
+    return str(raw_value)
 
 
 def mark_failure_and_should_notify(
-    redis_client: redis.Redis, failure_flag_key: str
-) -> bool:
-    """Set the failure flag with ``NX``; return ``True`` only on first failure.
+    redis_client: redis.Redis, failure_flag_key: str, *, now_epoch: int
+) -> str | None:
+    """Set the failure flag to the outage-start epoch with ``NX``.
 
-    A ``True`` return means the flag was absent (this is the start of an
-    outage), so exactly one failure message should be emitted. Atomic.
+    Returns ``str(now_epoch)`` (the epoch token) only on the first failure of an
+    outage, else ``None``. Atomic.
     """
-    return bool(redis_client.set(failure_flag_key, "1", nx=True))
+    token = str(now_epoch)
+    if redis_client.set(failure_flag_key, token, nx=True):
+        return token
+    return None
 
 
 def clear_failure_and_should_notify_recovery(
     redis_client: redis.Redis, failure_flag_key: str
-) -> bool:
-    """Delete the failure flag; return ``True`` only when one was cleared.
+) -> str | None:
+    """Atomically take (``GETDEL``) the failure flag; return its epoch token.
 
-    A ``True`` return means we were in an outage, so exactly one recovery
-    message should be emitted. Atomic.
+    ``None`` when no flag existed. A decimal value is the token; the pre-epoch
+    ``"1"`` or any non-decimal value is the token ``legacy``.
     """
-    return bool(redis_client.delete(failure_flag_key))
+    raw_value = redis_client.getdel(failure_flag_key)
+    if raw_value is None:
+        return None
+    return _epoch_token(_decode(raw_value))
+
+
+def _epoch_token(value: str) -> str:
+    if value.isascii() and value.isdecimal() and value != "1":
+        return value
+    return LEGACY_EPOCH_TOKEN
+
+
+def build_ops_idempotency_key(flag_key: str, epoch_token: str, kind: str) -> str:
+    """Return ``<flag key>:<epoch token>:<failure|recovery>``."""
+    if kind not in _ALLOWED_KEY_KINDS:
+        raise ValueError(
+            f"unexpected key kind {kind!r}; expected one of {sorted(_ALLOWED_KEY_KINDS)}"
+        )
+    return f"{flag_key}:{epoch_token}:{kind}"
+
+
+def recovery_pending_key(flag_key: str) -> str:
+    """Return the Redis key of the recovery-pending marker for ``flag_key``."""
+    return f"{flag_key}:recovery_pending"
+
+
+def notify_job_failure(
+    redis_client: redis.Redis,
+    *,
+    flag_key: str,
+    job: str,
+    detail: str,
+    now_epoch: int,
+    notifier: Callable[..., int] = send,
+    timeout_seconds: float = 10.0,
+) -> None:
+    """Alert once per outage; never raises into the calling job.
+
+    The first failure sets the epoch flag and sends. A non-zero send deletes the
+    flag so the next run re-notifies (an ``unrouted`` hold returns ``0`` and
+    keeps it).
+    """
+    try:
+        token = mark_failure_and_should_notify(
+            redis_client, flag_key, now_epoch=now_epoch
+        )
+        if token is None:
+            return
+        send_status = notifier(
+            build_message(job=job, status=STATUS_FAILURE, detail=detail),
+            idempotency_key=build_ops_idempotency_key(flag_key, token, KIND_FAILURE),
+            kind=KIND_FAILURE,
+            timeout_seconds=timeout_seconds,
+        )
+        if send_status != 0:
+            redis_client.delete(flag_key)
+    except Exception as error:  # noqa: BLE001 - never mask the job's exception
+        _log_flow_error(job=job, phase="failure", error=error)
+
+
+def _retry_pending_recovery(
+    redis_client: redis.Redis,
+    *,
+    flag_key: str,
+    job: str,
+    notifier: Callable[..., int],
+    timeout_seconds: float,
+) -> None:
+    """Re-send a recovery whose earlier send failed (one attempt per run)."""
+    marker_key = recovery_pending_key(flag_key)
+    raw_marker = redis_client.get(marker_key)
+    if raw_marker is None or redis_client.exists(flag_key):
+        return
+    marker_token = _decode(raw_marker)
+    global last_send_outcome
+    last_send_outcome = ""
+    send_status = notifier(
+        build_message(job=job, status=STATUS_RECOVERED),
+        idempotency_key=build_ops_idempotency_key(
+            flag_key, marker_token, KIND_RECOVERY
+        ),
+        kind=KIND_RECOVERY,
+        timeout_seconds=timeout_seconds,
+    )
+    if send_status == 0:
+        redis_client.delete(marker_key)
+    elif last_send_outcome in _TERMINAL_DUPLICATE_OUTCOMES:
+        redis_client.delete(marker_key)
+        print(
+            f"notify job={_notifs_hub._token(job)} phase=success "
+            "outcome=marker_dropped_terminal",
+            file=sys.stderr,
+        )
+
+
+def notify_job_success(
+    redis_client: redis.Redis,
+    *,
+    flag_key: str,
+    job: str,
+    notifier: Callable[..., int] = send,
+    timeout_seconds: float = 10.0,
+) -> None:
+    """Retry a pending recovery, then send the recovery for a cleared outage.
+
+    A failed recovery send leaves a TTL'd marker (value = epoch token) for the
+    next successful run. Never raises into the calling job.
+    """
+    try:
+        try:
+            _retry_pending_recovery(
+                redis_client,
+                flag_key=flag_key,
+                job=job,
+                notifier=notifier,
+                timeout_seconds=timeout_seconds,
+            )
+        except Exception as retry_error:  # noqa: BLE001 - retry must not block recovery
+            _log_flow_error(job=job, phase="success", error=retry_error)
+        token = clear_failure_and_should_notify_recovery(redis_client, flag_key)
+        if token is None:
+            return
+        send_status = notifier(
+            build_message(job=job, status=STATUS_RECOVERED),
+            idempotency_key=build_ops_idempotency_key(flag_key, token, KIND_RECOVERY),
+            kind=KIND_RECOVERY,
+            timeout_seconds=timeout_seconds,
+        )
+        marker_key = recovery_pending_key(flag_key)
+        if send_status == 0:
+            redis_client.delete(marker_key)
+        else:
+            redis_client.set(marker_key, token, ex=RECOVERY_PENDING_TTL_SECONDS)
+    except Exception as error:  # noqa: BLE001 - never fail a successful run
+        _log_flow_error(job=job, phase="success", error=error)
+
+
+def _utc_date(epoch: int) -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime(epoch))
+
+
+def build_daily_step_key(*, job: str, status: str, trigger: str, epoch: int) -> str:
+    """Key for a per-step daily-backup message (process epoch = run id)."""
+    prefix = f"daily:{job}:{status.lower()}"
+    if trigger == TRIGGER_MANUAL:
+        return f"{prefix}:manual:{epoch}"
+    return f"{prefix}:scheduled:{_utc_date(epoch)}:{epoch}"
+
+
+def build_daily_summary_key(*, trigger: str, epoch: int) -> str:
+    """Key for the nightly (or manual) summary digest."""
+    if trigger == TRIGGER_MANUAL:
+        return f"daily_summary:manual:{epoch}"
+    return f"daily_summary:scheduled:{_utc_date(epoch)}:{epoch}"
 
 
 def _build_metrics_redis_client() -> redis.Redis | None:
@@ -513,7 +676,7 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     if not args.summary and (not args.job or not args.status):
         parser.error(_MISSING_JOB_STATUS_ERROR)
-    production, notification_url = resolve_notification_env()
+    process_epoch = int(time.time())
 
     if args.summary:
         backup_section, exit_code = build_summary_message(
@@ -526,17 +689,31 @@ def main(argv: list[str]) -> int:
         )
         redis_client = _build_metrics_redis_client()
         metrics_section = read_metrics_health(
-            redis_client=redis_client, now_epoch=int(time.time())
+            redis_client=redis_client, now_epoch=process_epoch
         )
         combined = backup_section + "\n\n" + metrics_section
-        payload = sanitize_message(combined)
-        send(payload, production=production, notification_url=notification_url)
+        send(
+            combined,
+            idempotency_key=build_daily_summary_key(
+                trigger=args.trigger, epoch=process_epoch
+            ),
+            kind=KIND_SUMMARY,
+        )
         return exit_code
 
     message = build_message(
         job=args.job, status=args.status, detail=args.detail, trigger=args.trigger
     )
-    return send(message, production=production, notification_url=notification_url)
+    return send(
+        message,
+        idempotency_key=build_daily_step_key(
+            job=args.job,
+            status=args.status,
+            trigger=args.trigger,
+            epoch=process_epoch,
+        ),
+        kind=args.status.lower(),
+    )
 
 
 if __name__ == "__main__":

@@ -265,11 +265,14 @@ echo "$GUARD_OUTPUT" | grep -q "required environment variable POSTGRES_DB is mis
     echo "❌ Leg 5: guard message not found in workflow log" >&2
     exit 1
   }
-echo "$GUARD_OUTPUT" | grep -q "IGNORE, IN DEVELOPMENT" ||
-  {
-    echo "❌ Leg 5: dev-mode notification not found in workflow log" >&2
-    exit 1
-  }
+# Dev mode: the guard alert is the only ops send in the run and it takes the skip gate.
+guard_ops_total=$(echo "$GUARD_OUTPUT" | grep -c "notifs_hub lane=ops op=send" || true)
+guard_ops_skip=$(echo "$GUARD_OUTPUT" | grep -cE "notifs_hub lane=ops op=send .*outcome=skip" || true)
+if [ "$guard_ops_total" != "1" ] || [ "$guard_ops_skip" != "1" ]; then
+  echo "❌ Leg 5: expected exactly one ops send line with outcome=skip (total=$guard_ops_total skip=$guard_ops_skip)" >&2
+  echo "$GUARD_OUTPUT" | grep "notifs_hub" >&2 || true
+  exit 1
+fi
 if docker exec "$GUARD" bash -c 'ls /backups/*_daily.sql.gz >/dev/null 2>&1'; then
   echo "❌ Leg 5: a backup file was created despite the guard aborting" >&2
   exit 1
@@ -341,16 +344,22 @@ echo "$PRODSIM_LOG" | grep -q "Success: Sent daily database backup to Cloudflare
     echo "❌ Leg 7: database upload did not report success" >&2
     exit 1
   }
-docker exec "$PRODSIM" cat /tmp/notify.log 2>/dev/null | grep -qE "Daily Backup.*SUCCESS" ||
-  {
-    echo "❌ Leg 7: success notification not dispatched" >&2
-    exit 1
-  }
-# Per-step SUCCESS lines are intentionally suppressed — only the digest reports
-# each leg's outcome. Per-step messages carry the "DOCKER: " prefix (the digest
-# does not), so any "DOCKER: <STEP> SUCCESS" line means a per-step success leaked.
-if docker exec "$PRODSIM" cat /tmp/notify.log 2>/dev/null | grep -qE "DOCKER: [A-Z_]+ SUCCESS"; then
-  echo "❌ Leg 7: per-step SUCCESS notification leaked (should be digest-only)" >&2
+# The digest went through the hub client: PRODUCTION=true and no key directory, so
+# exactly one summary ops line with outcome=missing_key (the log line carries no
+# message text, so the key and kind identify the digest).
+PRODSIM_DATE=$(docker exec "$PRODSIM" date -u +%Y-%m-%d)
+prodsim_summary=$(echo "$PRODSIM_LOG" | grep -cE "notifs_hub lane=ops op=send .*kind=summary idempotency_key=daily_summary:scheduled:${PRODSIM_DATE}:[0-9]+ .*outcome=missing_key" || true)
+if [ "$prodsim_summary" != "1" ]; then
+  echo "❌ Leg 7: expected exactly one summary ops send line with outcome=missing_key (found $prodsim_summary)" >&2
+  echo "$PRODSIM_LOG" | grep "notifs_hub" >&2 || true
+  exit 1
+fi
+# Per-step SUCCESS lines are intentionally suppressed: the digest is the run's only
+# ops send, so no other ops send line (and no per-step daily:<JOB>:success key) exists.
+prodsim_ops_total=$(echo "$PRODSIM_LOG" | grep -c "notifs_hub lane=ops op=send" || true)
+prodsim_step_success=$(echo "$PRODSIM_LOG" | grep -cE "notifs_hub lane=ops op=send .*idempotency_key=daily:[A-Z_]+:success:" || true)
+if [ "$prodsim_ops_total" != "1" ] || [ "$prodsim_step_success" != "0" ]; then
+  echo "❌ Leg 7: per-step SUCCESS notification leaked (should be digest-only) (ops=$prodsim_ops_total step_success=$prodsim_step_success)" >&2
   exit 1
 fi
 
@@ -405,7 +414,9 @@ docker exec -u 1001 -e BACKUP_TRIGGER_SOURCE=manual backup_test_hb_manual bash /
 set -e
 HB_MANUAL_LOG=$(daily_log backup_test_hb_manual)
 assert_one_heartbeat_line "Leg 10" "$HB_MANUAL_LOG" "outcome=skip error=manual_trigger"
-if echo "$HB_MANUAL_LOG" | grep -q "outcome=missing_key"; then
+# Only heartbeat lines count: the manual run's failure alerts legitimately reach the
+# hub client's ops lane (missing_key here, no key directory).
+if echo "$HB_MANUAL_LOG" | grep "notifs_hub lane=heartbeat" | grep -q "outcome=missing_key"; then
   echo "❌ Leg 10: a manual run reached the hub client" >&2
   exit 1
 fi
