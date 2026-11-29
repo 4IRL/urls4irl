@@ -499,9 +499,14 @@ def test_pr_lint_checks_the_manifest_with_the_exchange_pinned_hub():
     ]
     assert len(lint) == 1
     assert lint[0] > hub[0]
-    run = steps[lint[0]]["run"]
-    assert "--target app" in run
+    step = steps[lint[0]]
+    run = step["run"]
+    assert re.search(r"--target app(\s|$)", run)
     assert '"$GITHUB_WORKSPACE/.notifs/manifest.json"' in run
+    assert "notifs-src/scripts/onboard.mjs" in run
+    assert steps[hub[0]]["with"]["path"] == "notifs-src"
+    assert "continue-on-error" not in step
+    assert "if" not in step
 
 
 def test_setup_node_is_pinned_and_precedes_lint():
