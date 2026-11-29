@@ -37,3 +37,16 @@ jobs:
 
       - name: Typecheck (tsc, app + test + node-side tsconfigs)
         run: make typecheck
+
+      # The manifest is otherwise linted only inside the dispatch-only notifs-exchange.yml, after a key could be
+      # minted. Same hub commit as that workflow's pin; a unit test keeps the two equal.
+      - name: Checkout 4irl-notifs (offline manifest lint)
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: 4IRL/4irl-notifs
+          ref: d4777689ebac53f2be4f2d1839d2323199a7f38e
+          persist-credentials: false
+          path: notifs-src
+
+      - name: Lint the notifs manifest with the pinned hub tooling
+        run: mise exec node -- node notifs-src/scripts/onboard.mjs lint --manifest "$GITHUB_WORKSPACE/.notifs/manifest.json" --target app
