@@ -472,6 +472,43 @@ def test_lint_checkout_sha_equals_the_exchange_action_sha():
     assert notifs_checkout["with"]["persist-credentials"] is False
 
 
+def test_pr_lint_checks_the_manifest_with_the_exchange_pinned_hub():
+    """
+    GIVEN the PR lint workflow's hub checkout and manifest lint step
+    WHEN they are compared with the exchange action pin
+    THEN the checkout ref equals that pin and the lint runs `--target app` on the repo manifest after the
+        checkout, so a pin bump cannot leave a manifest the pinned linter rejects until the next dispatch.
+    """
+    steps = yaml.safe_load((WORKFLOWS / "lint.yml").read_text())["jobs"]["Lint"][
+        "steps"
+    ]
+    hub = [
+        index
+        for index, step in enumerate(steps)
+        if _is_checkout(step)
+        and step.get("with", {}).get("repository") == "4IRL/4irl-notifs"
+    ]
+    assert len(hub) == 1
+    assert steps[hub[0]]["with"]["ref"] == _exchange_sha()
+    assert steps[hub[0]]["with"]["persist-credentials"] is False
+
+    lint = [
+        index
+        for index, step in enumerate(steps)
+        if "onboard.mjs lint" in step.get("run", "")
+    ]
+    assert len(lint) == 1
+    assert lint[0] > hub[0]
+    step = steps[lint[0]]
+    run = step["run"]
+    assert re.search(r"--target app(\s|$)", run)
+    assert '"$GITHUB_WORKSPACE/.notifs/manifest.json"' in run
+    assert "notifs-src/scripts/onboard.mjs" in run
+    assert steps[hub[0]]["with"]["path"] == "notifs-src"
+    assert "continue-on-error" not in step
+    assert "if" not in step
+
+
 def test_setup_node_is_pinned_and_precedes_lint():
     """
     GIVEN the setup-node step
