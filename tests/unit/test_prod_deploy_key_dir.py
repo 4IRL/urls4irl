@@ -65,6 +65,7 @@ def test_key_dir_step_precedes_build_docker_network():
     assert key_index < build_index
     assert "docker login" in build_run
     assert "mkdir -p ./secrets/" in build_run
+    assert "rm -rf ./secrets" not in build_run
     assert "up --build -d" in build_run
     for step in steps[:build_index]:
         assert "docker login" not in step.get("run", "")

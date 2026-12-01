@@ -147,6 +147,8 @@ jobs:
           # Pull updated images, recreate if needed, run as daemon, and prune old images
           - name: Build Docker Network
             run: |
+              # /home/u4i/secrets stays on the host (dir 0700): compose bind-mounts each file on every container
+              # start, so deleting it after `up` would leave the stack unable to restart after a reboot
               ssh -T -q -o StrictHostKeyChecking=no ${{ secrets.PROD_SSH_HOST }} '
               cd /home/u4i/;
               echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin;
@@ -172,7 +174,6 @@ jobs:
               echo "${{ secrets.HEALTH_CHECK_TOKEN }}" > ./secrets/HEALTH_CHECK_TOKEN;
               echo "$(openssl rand 64 | base64 --wrap=0 | tr -d '+')" > ./secrets/SECRET_KEY;
               docker compose -f compose.yaml up --build -d;
-              rm -rf ./secrets/;
               docker image prune -f;
               docker exec u4i-prod-flask tar -cf - -C /code/u4i/backend static | tar -xf -;
 

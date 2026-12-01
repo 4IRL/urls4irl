@@ -78,6 +78,7 @@ def test_build_step_creates_dirs_idempotently(name: str) -> None:
     run = _step(name, "Build Docker Network")["run"]
     assert "mkdir -p ./secrets/" in run
     assert "mkdir -p ~/static" in run
+    assert "rm -rf ./secrets" not in run
     assert not re.search(r"mkdir \./secrets/", run.replace("mkdir -p ./secrets/", ""))
     assert run.index("mkdir -p ~/static") < run.index("tar -xf - -C ~/static")
 
