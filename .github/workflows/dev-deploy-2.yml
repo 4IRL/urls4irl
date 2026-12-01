@@ -114,6 +114,8 @@ jobs:
           - name: Build Docker Network
             run: |
               # Script goes over stdin so ssh -v's "Sending command" line never contains the inlined secrets
+              # ./secrets stays on the host (dir 0700): compose bind-mounts each file on every container start,
+              # so deleting it after `up` left u4i-dev-flask exiting 127 after any reboot or restart
               ssh -T -v -o StrictHostKeyChecking=no ${{ secrets.DEV_SSH_HOST }} 'bash -s' <<'REMOTE'
               mkdir -p ./secrets/;
               chmod 700 ./secrets/;
@@ -128,7 +130,6 @@ jobs:
               echo "[$(date -u +%T)] compose pull rc=$?";
               docker compose -f compose.dev.yaml up --force-recreate --build -d;
               echo "[$(date -u +%T)] compose up rc=$?";
-              rm -rf ./secrets;
               docker image prune -f;
               mkdir -p ~/static;
               docker exec u4i-dev-flask tar -cf - -C /code/u4i/backend/static . | tar -xf - -C ~/static;

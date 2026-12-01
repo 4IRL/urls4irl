@@ -425,7 +425,7 @@ Required: `SECRET_KEY`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `PO
 
 ### How secrets reach each environment (deploy-rendered, not hand-managed)
 
-`local` reads secrets from a developer-maintained `.env`. **`dev` and `prod` are different: their secrets are rendered at deploy time by the GitHub Actions workflows from repo secrets — the host files are transient (`rm -rf ./secrets/` runs after each deploy), so editing them on the box does nothing.**
+`local` reads secrets from a developer-maintained `.env`. **`dev` and `prod` are different: their secrets are rendered at deploy time by the GitHub Actions workflows from repo secrets — every deploy overwrites the host's `./secrets/` files, so editing them on the box does not stick.** The files stay on the host (directory `0700`) because compose bind-mounts them on every container start: a reboot or `docker restart` needs them present.
 
 The deploy workflows are **reusable workflows** (`on: workflow_call`), so a secret is only visible inside them if it is *both* declared in the callee's `workflow_call.secrets` block *and* explicitly forwarded by the caller — there is no automatic repo-secret inheritance:
 
