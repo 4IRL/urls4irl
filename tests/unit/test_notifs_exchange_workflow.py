@@ -9,7 +9,10 @@ contents against the pinned job check names.
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -496,6 +499,7 @@ def test_pr_lint_checks_the_manifest_with_the_exchange_pinned_hub():
     ]
     assert len(hub) == 1
     assert steps[hub[0]]["with"]["ref"] == _exchange_sha()
+    assert steps[hub[0]]["with"]["ref"] == _checkouts()[1]["with"]["ref"]
     assert steps[hub[0]]["with"]["persist-credentials"] is False
 
     lint = [
@@ -519,6 +523,72 @@ def test_pr_lint_checks_the_manifest_with_the_exchange_pinned_hub():
     recipe = makefile.split("\nlint-manifest:", 1)[1].split("\n\n", 1)[0]
     assert "--target app" in recipe
     assert ".notifs/manifest.json" in recipe
+
+
+def _run_lint_manifest(*, notifs_src: str | None) -> subprocess.CompletedProcess[str]:
+    env = {key: value for key, value in os.environ.items() if key != "NOTIFS_SRC"}
+    command = ["make", "-C", str(REPO_ROOT), "lint-manifest"]
+    if notifs_src is not None:
+        command.append(f"NOTIFS_SRC={notifs_src}")
+    return subprocess.run(
+        command, capture_output=True, text=True, env=env, timeout=60, check=False
+    )
+
+
+@pytest.mark.skipif(shutil.which("make") is None, reason="needs make")
+def test_lint_manifest_fails_closed_when_notifs_src_is_unset_or_missing(tmp_path: Path):
+    """
+    GIVEN `make lint-manifest` with NOTIFS_SRC unset, then pointing at a non-directory
+    WHEN the recipe runs
+    THEN it exits 2 with the usage message and never reaches the linter.
+    """
+    for notifs_src in (None, str(tmp_path / "absent")):
+        result = _run_lint_manifest(notifs_src=notifs_src)
+
+        assert result.returncode == 2, result.stderr
+        assert "usage: make lint-manifest NOTIFS_SRC=" in result.stderr
+
+
+@pytest.mark.skipif(
+    shutil.which("make") is None or shutil.which("git") is None,
+    reason="needs make and git",
+)
+def test_lint_manifest_fails_closed_when_head_differs_from_the_lint_pin(tmp_path: Path):
+    """
+    GIVEN a temporary git repo whose HEAD is not the ref pinned in lint.yml
+    WHEN `make lint-manifest` runs against it
+    THEN it exits 2 naming both the HEAD and the pin, before the linter runs.
+    """
+    git_env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.invalid",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.invalid",
+    }
+    subprocess.run(
+        ["git", "init", "-q", str(tmp_path)], check=True, env=git_env, timeout=30
+    )
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "commit", "-q", "--allow-empty", "-m", "x"],
+        check=True,
+        env=git_env,
+        timeout=30,
+    )
+    head = subprocess.run(
+        ["git", "-C", str(tmp_path), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    ).stdout.strip()
+
+    result = _run_lint_manifest(notifs_src=str(tmp_path))
+
+    assert result.returncode == 2, result.stderr
+    assert "differs from the lint.yml pin" in result.stderr
+    assert f"HEAD '{head}'" in result.stderr
+    assert f"pin '{_exchange_sha()}'" in result.stderr
 
 
 def test_setup_node_is_pinned_and_precedes_lint():
