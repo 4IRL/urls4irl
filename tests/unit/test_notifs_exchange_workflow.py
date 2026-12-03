@@ -61,6 +61,12 @@ MIN_SECONDS: int = 60
 _DURATION = re.compile(r"^(?P<count>\d+)(?P<unit>[smhd])$")
 _UNIT_SECONDS: dict[str, int] = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 _ENV_REFERENCE = "env"
+EXPECTED_KINDS: dict[str, str] = {
+    "urls4irl_ops": "health",
+    "urls4irl_contact": "business",
+    "urls4irl_activity": "business",
+}
+MAKEFILE: Path = REPO_ROOT / "Makefile"
 
 
 def _workflow() -> dict[Any, Any]:
@@ -495,18 +501,24 @@ def test_pr_lint_checks_the_manifest_with_the_exchange_pinned_hub():
     lint = [
         index
         for index, step in enumerate(steps)
-        if "onboard.mjs lint" in step.get("run", "")
+        if "make lint-manifest" in step.get("run", "")
     ]
     assert len(lint) == 1
     assert lint[0] > hub[0]
     step = steps[lint[0]]
-    run = step["run"]
-    assert re.search(r"--target app(\s|$)", run)
-    assert '"$GITHUB_WORKSPACE/.notifs/manifest.json"' in run
-    assert "notifs-src/scripts/onboard.mjs" in run
+    assert step["run"].split() == [
+        "make",
+        "lint-manifest",
+        f"NOTIFS_SRC={steps[hub[0]]['with']['path']}",
+    ]
     assert steps[hub[0]]["with"]["path"] == "notifs-src"
     assert "continue-on-error" not in step
     assert "if" not in step
+
+    makefile = MAKEFILE.read_text()
+    recipe = makefile.split("\nlint-manifest:", 1)[1].split("\n\n", 1)[0]
+    assert "--target app" in recipe
+    assert ".notifs/manifest.json" in recipe
 
 
 def test_setup_node_is_pinned_and_precedes_lint():
@@ -670,22 +682,63 @@ def test_manifest_identity_and_destinations():
     declared = {destination["name"] for destination in manifest["destinations"]}
 
     assert manifest["app_id"] == "urls4irl"
-    assert declared == {"urls4irl_ops"}
-    for heartbeat in manifest["heartbeats"]:
-        assert set(heartbeat["destinations"]) <= declared
-    assert manifest["routes"] == [{"channel": "ops", "destinations": ["urls4irl_ops"]}]
+    assert declared == set(EXPECTED_KINDS)
+    assert manifest["routes"] == [
+        {"channel": "ops", "destinations": ["urls4irl_ops"]},
+        {"channel": "contact", "destinations": ["urls4irl_contact"]},
+        {"channel": "activity", "destinations": ["urls4irl_activity"]},
+    ]
 
 
-def test_manifest_env_references_are_supplied_by_the_exchange_step():
+def test_manifest_has_no_env_references():
     """
-    GIVEN the manifest's `{env: NAME}` references
-    WHEN compared with the exchange step's env
-    THEN every name is set there.
+    GIVEN the manifest
+    WHEN it is scanned for `{env: NAME}` references
+    THEN there are none: every destination is hub-held and carries no URL.
     """
-    names = _env_names(_manifest())
+    assert _env_names(_manifest()) == set()
 
-    assert names == {"NOTIFICATION_URL"}
-    assert names <= set(_by_id("notifs")["env"])
+
+def test_manifest_destinations_are_runtime_form_with_the_contract_kinds():
+    """
+    GIVEN each declared destination
+    WHEN its keys are read
+    THEN it is exactly name/type/kind/registered=runtime, a discord type, with no secrets/config/enabled.
+    """
+    destinations = _manifest()["destinations"]
+
+    assert len(destinations) == len(EXPECTED_KINDS)
+    for destination in destinations:
+        assert set(destination) == {"name", "type", "kind", "registered"}
+        assert destination["registered"] == "runtime"
+        assert destination["type"] == "discord"
+        assert destination["kind"] == EXPECTED_KINDS[destination["name"]]
+
+
+def test_every_route_and_heartbeat_destination_is_declared():
+    """
+    GIVEN the manifest
+    WHEN route and heartbeat destinations are collected
+    THEN each one is a declared destination name.
+    """
+    manifest = _manifest()
+    declared = {destination["name"] for destination in manifest["destinations"]}
+
+    assert manifest["routes"]
+    assert manifest["heartbeats"]
+    for entry in [*manifest["routes"], *manifest["heartbeats"]]:
+        assert set(entry["destinations"]) <= declared
+
+
+def test_exchange_step_keeps_the_notification_url_feed():
+    """
+    GIVEN the exchange step
+    WHEN its env is read
+    THEN the NOTIFICATION_URL feed stays until the post-apply check (removed by the follow-up PR).
+    """
+    assert _by_id("notifs")["env"] == {
+        "NOTIFICATION_URL": "${{ secrets.NOTIFICATION_URL_INF }}"
+    }
 
 
 def test_manifest_heartbeats_match_the_pinged_checks():

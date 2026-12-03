@@ -118,7 +118,7 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           repository: 4IRL/4irl-notifs
-          ref: d4777689ebac53f2be4f2d1839d2323199a7f38e
+          ref: bb8508d8d6447e4396f7f3b5b86edd5276c0ba63
           persist-credentials: false
           path: notifs-src
 
@@ -138,7 +138,7 @@ jobs:
       - name: Exchange key and apply manifest
         id: notifs
         continue-on-error: true
-        uses: 4IRL/4irl-notifs/.github/actions/notifs-app@d4777689ebac53f2be4f2d1839d2323199a7f38e # 4irl-notifs main @ d477768
+        uses: 4IRL/4irl-notifs/.github/actions/notifs-app@bb8508d8d6447e4396f7f3b5b86edd5276c0ba63 # 4irl-notifs main @ bb8508d
         with:
           app_id: urls4irl
           delivery_url: https://notifs-delivery.4irl.app
@@ -146,6 +146,7 @@ jobs:
           access_client_secret: ${{ secrets.NOTIFS_ACCESS_CLIENT_SECRET }}
           manifest: release/.notifs/manifest.json
         env:
+          # Kept until the post-apply check (master Step 7); the follow-up PR removes it.
           NOTIFICATION_URL: ${{ secrets.NOTIFICATION_URL_INF }}
 
       # No status function: GitHub wraps this `if:` in an implicit success(), which holds only because

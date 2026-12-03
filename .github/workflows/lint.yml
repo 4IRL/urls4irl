@@ -44,9 +44,9 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           repository: 4IRL/4irl-notifs
-          ref: d4777689ebac53f2be4f2d1839d2323199a7f38e
+          ref: bb8508d8d6447e4396f7f3b5b86edd5276c0ba63
           persist-credentials: false
           path: notifs-src
 
       - name: Lint the notifs manifest with the pinned hub tooling
-        run: mise exec node -- node notifs-src/scripts/onboard.mjs lint --manifest "$GITHUB_WORKSPACE/.notifs/manifest.json" --target app
+        run: make lint-manifest NOTIFS_SRC=notifs-src

@@ -40,6 +40,14 @@ The manifest is read at the release tag's commit while the deploy checks out `ma
 
 `metrics_flush` (1m period, 5m grace) may alert once while `workflow` is recreated on a release; grace is raised only if that actually happens.
 
+## Hub-held destinations
+
+The manifest declares three destinations in the runtime form (`"registered": "runtime"`) and none carries a URL: `urls4irl_ops` (`health`), `urls4irl_contact` (`business`) and `urls4irl_activity` (`business`), all `discord`. Routes: `ops` to `urls4irl_ops`, `contact` to `urls4irl_contact`, `activity` to `urls4irl_activity` (`contact` and `activity` are unused until notifs-adoption Step 7). Apply creates a missing runtime destination as pending and never sends a secret for an existing one; a declared `kind` that differs from the stored kind blocks the apply (`kind-mismatch`).
+
+- **Reclassify (one-off, operator):** `urls4irl_ops` was stored as `business`, so before the first apply with this manifest run `PATCH https://notifs-delivery.4irl.app/v1/admin/destinations/urls4irl_ops` with `{"kind":"health"}` and the Cloudflare Access service-token headers. The id and URL are kept; check with `GET /v1/admin/destinations/urls4irl_ops`.
+- **Fill or re-save:** the operator fills the webhook URL of a pending destination (`urls4irl_contact`, `urls4irl_activity`) in the hub admin UI; re-saving `urls4irl_ops` there records it as operator-filled.
+- **Local check:** `make lint-manifest NOTIFS_SRC=<4irl-notifs checkout at the sha pinned in lint.yml>` (CI's `lint.yml` runs the same target).
+
 ## Ops lane
 
 The workflow container's alerts (metrics flush and gauge sampler failure and recovery, the daily-backup per-step failures, the nightly summary) are sent through the hub with `notifs_hub.send_message`; there is no direct Discord path left (no `restricted_curl`, no `curl` in the image, no webhook env in `workflow`). `wget` and Python stdlib HTTP remain in the image.

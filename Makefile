@@ -165,7 +165,7 @@ FRONTEND_BIN = frontend/node_modules/.bin
 SHELL_FILES = $(wildcard $(shell git ls-files '*.sh' ':!:.claude/hooks/*' ':!:.claude/worktrees/*' 2>/dev/null))
 PYTHON_FILES = $(wildcard $(shell git ls-files '*.py' ':!:migrations/*' ':!:.claude/hooks/*' ':!:.claude/worktrees/*' 2>/dev/null))
 
-.PHONY: hooks hooks-check setup stack-info worktree-init worktree-new worktree-rm hub-up hub-down hub-restart playwright-up playwright-rebuild _hub-network _hub-capacity _admit-spoke _require-hub-files logs tools mise-config-check lockfile-check _require-tools _require-mise _require-shell-files _capacity-fresh _logs-owner-fix _test-artifacts-dir _ports-resolve _require-n-fits _profile-narrow _ui-up _require-workflow capacity test-last-failed up down build restart test-integration test-integration-parallel test-functional test-ui-parallel test-js test-js-built test-backup-pipeline test-db-provision test-playwright-lifecycle test-host-static _host-static-run affected-markers test-affected test-agent test-marker test-file test-file-parallel test-file-parallel-built vite-build vite-build-built typecheck lint lint-python lint-frontend lint-shell lint-actions format format-check format-check-python format-check-frontend format-check-shell prune help up-built start-built test-functional-built test-ui-parallel-built test-marker-built test-marker-parallel test-marker-parallel-built generate-types generate-endpoints audit-endpoints endpoint-info test-artifacts clear-db reset-db metrics-watch metrics-snapshot metrics-flush-now metrics-rows metrics-smoke-test metrics-clear-counters metrics-clear-rows metrics-clear-all gauge-sample-now trash-purge-now purge-short-links purge-invite-links ops-tally test-workflow-image gauge-rows gauge-clear-rows addmock invite-token audit tunnel tunnel-stop reset-test-dbs audit-pins
+.PHONY: hooks hooks-check setup stack-info worktree-init worktree-new worktree-rm hub-up hub-down hub-restart playwright-up playwright-rebuild _hub-network _hub-capacity _admit-spoke _require-hub-files logs tools mise-config-check lockfile-check _require-tools _require-mise _require-shell-files _capacity-fresh _logs-owner-fix _test-artifacts-dir _ports-resolve _require-n-fits _profile-narrow _ui-up _require-workflow capacity test-last-failed up down build restart test-integration test-integration-parallel test-functional test-ui-parallel test-js test-js-built test-backup-pipeline test-db-provision test-playwright-lifecycle test-host-static _host-static-run affected-markers test-affected test-agent test-marker test-file test-file-parallel test-file-parallel-built vite-build vite-build-built typecheck lint lint-python lint-frontend lint-shell lint-actions lint-manifest format format-checkformat-check-python format-check-frontend format-check-shell prune help up-built start-built test-functional-built test-ui-parallel-built test-marker-built test-marker-parallel test-marker-parallel-built generate-types generate-endpoints audit-endpoints endpoint-info test-artifacts clear-db reset-db metrics-watch metrics-snapshot metrics-flush-now metrics-rows metrics-smoke-test metrics-clear-counters metrics-clear-rows metrics-clear-all gauge-sample-now trash-purge-now purge-short-links purge-invite-links ops-tally test-workflow-image gauge-rows gauge-clear-rows addmock invite-token audit tunnel tunnel-stop reset-test-dbs audit-pins
 
 .DEFAULT_GOAL := help
 
@@ -488,6 +488,19 @@ lint-shell: _require-tools _require-shell-files ## Lint shell scripts with shell
 # The -ignore is an actionlint schema gap, not a repo issue: `command:` under a workflow `services:` entry is valid GitHub Actions syntax (test.yml's redis-metrics) but missing from actionlint's schema.
 lint-actions: _require-tools ## Lint GitHub Actions workflows
 	$(MISE) actionlint -ignore 'unexpected key "command" for "services" section'
+
+lint-manifest: ## Lint .notifs/manifest.json with the pinned 4irl-notifs tooling (NOTIFS_SRC=<4irl-notifs checkout at the lint.yml pin>)
+	@if [ -z "$(NOTIFS_SRC)" ] || [ ! -d "$(NOTIFS_SRC)" ]; then \
+		echo "usage: make lint-manifest NOTIFS_SRC=<path to a 4irl-notifs checkout at the lint.yml pin> (unset or not a directory: '$(NOTIFS_SRC)')" >&2; \
+		exit 2; \
+	fi
+	@pin="$$(awk '/repository: 4IRL\/4irl-notifs/ {found=1} found && $$1 == "ref:" {print $$2; exit}' .github/workflows/lint.yml)"; \
+	head="$$(git -C "$(NOTIFS_SRC)" rev-parse HEAD)"; \
+	if [ -z "$$pin" ] || [ "$$head" != "$$pin" ]; then \
+		echo "NOTIFS_SRC HEAD '$$head' differs from the lint.yml pin '$$pin'" >&2; \
+		exit 2; \
+	fi
+	$(MISE) node $(NOTIFS_SRC)/scripts/onboard.mjs lint --manifest .notifs/manifest.json --target app
 
 format-check: format-check-python format-check-frontend format-check-shell ## Check formatting (no writes)
 
