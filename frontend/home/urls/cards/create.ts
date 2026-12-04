@@ -242,6 +242,26 @@ export function createURLShowInput(utubID: number): void {
   temporarilyHideSearchForEdit();
 }
 
+// Opens the add-URL form with a shared link and title filled in. A locked UTub
+// is a silent no-op (the share chooser already refuses locked targets).
+export function createURLShowInputPrefilled({
+  utubID,
+  urlString,
+  urlTitle,
+}: {
+  utubID: number;
+  urlString: string;
+  urlTitle: string;
+}): void {
+  if (getState().isCurrentUTubLocked) return;
+  createURLShowInput(utubID);
+  const urlInput = $("#urlStringCreate");
+  const titleInput = $("#urlTitleCreate");
+  urlInput.val(urlString).trigger("input");
+  titleInput.val(urlTitle).trigger("input");
+  titleInput.trigger("focus");
+}
+
 // Mounts the opt-in query-parameter trim block between the URL input and the
 // tag combobox. Removes any stale block first so re-opening the form does not
 // stack duplicates. Never focuses the block: it appears mid-typing and must not

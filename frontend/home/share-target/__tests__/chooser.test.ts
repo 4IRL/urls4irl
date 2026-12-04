@@ -1,5 +1,5 @@
 import { APP_CONFIG } from "../../../lib/config.js";
-import { AppEvents, emit as emitAppEvent } from "../../../lib/event-bus.js";
+import { AppEvents, emit as emitAppEvent, on } from "../../../lib/event-bus.js";
 import {
   clearOpenForm,
   getOpenForm,
@@ -22,6 +22,14 @@ vi.mock("../../mobile.js", () => ({
   isCoarsePointer: () => false,
   setMobileUIWhenUTubDeckSelected: vi.fn(),
   setMobileUIWhenUTubNotSelectedOrUTubDeleted: vi.fn(),
+  setMobileUIWhenUTubSelectedOrURLNavSelected: vi.fn(),
+}));
+vi.mock("../../utubs/selectors.js", () => ({ selectUTub: vi.fn() }));
+vi.mock("../../urls/cards/create.js", () => ({
+  createURLShowInputPrefilled: vi.fn(),
+}));
+vi.mock("../../urls/outcome-banner.js", () => ({
+  showURLOutcomeBanner: vi.fn(),
 }));
 vi.mock("../../onboarding/nudges.js", () => ({ maybeShowNextTip: vi.fn() }));
 vi.mock("../../collapsible-decks.js", () => ({
@@ -32,7 +40,11 @@ import { emit } from "../../../lib/metrics-client.js";
 import {
   setMobileUIWhenUTubDeckSelected,
   setMobileUIWhenUTubNotSelectedOrUTubDeleted,
+  setMobileUIWhenUTubSelectedOrURLNavSelected,
 } from "../../mobile.js";
+import { selectUTub } from "../../utubs/selectors.js";
+import { createURLShowInputPrefilled } from "../../urls/cards/create.js";
+import { showURLOutcomeBanner } from "../../urls/outcome-banner.js";
 import { maybeShowNextTip } from "../../onboarding/nudges.js";
 import { refreshDeckHeaderDisclosure } from "../../collapsible-decks.js";
 import {
@@ -373,7 +385,7 @@ describe("share chooser", () => {
       const enter = press({ target: row(1), key: "Enter" });
       expect(enter.defaultPrevented).toBe(true);
       expect(onConfirm).toHaveBeenCalledOnce();
-      expect(onConfirm).toHaveBeenCalledWith({ utubID: 1 });
+      expect(onConfirm).toHaveBeenCalledWith({ utubID: 1, heldKey: "Enter" });
     });
 
     it("clears the hint when the pick clears", async () => {
@@ -862,6 +874,300 @@ describe("share chooser", () => {
       expect(el("UTubDeckHeaderAndCaret").hasAttribute("aria-disabled")).toBe(
         false,
       );
+    });
+  });
+
+  describe("confirm", () => {
+    function selected(utubID: number): void {
+      emitAppEvent(AppEvents.UTUB_SELECTED, {
+        utubID,
+        utubName: "x",
+        urls: [],
+        tags: [],
+        members: [],
+        utubOwnerID: 1,
+        isCurrentUserOwner: true,
+        currentUserID: 1,
+      });
+    }
+
+    function startAndPick(id: number): void {
+      initShareChooser();
+      pointerClick(row(id));
+    }
+
+    beforeEach(() => {
+      vi.mocked(selectUTub).mockClear();
+      vi.mocked(createURLShowInputPrefilled).mockClear();
+      vi.mocked(showURLOutcomeBanner).mockClear();
+      vi.mocked(setMobileUIWhenUTubSelectedOrURLNavSelected).mockClear();
+    });
+
+    it("on a non-active UTub selects once and prefills only after UTUB_SELECTED", () => {
+      render({ rows: THREE_ROWS });
+      setState({ pendingShare: { url: "https://example.com/p", title: "T" } });
+      startAndPick(3);
+      pointerClick(el("ShareTargetConfirm"));
+
+      expect(selectUTub).toHaveBeenCalledOnce();
+      expect(vi.mocked(selectUTub).mock.calls[0]![0]).toBe(3);
+      expect(createURLShowInputPrefilled).not.toHaveBeenCalled();
+
+      selected(3);
+      expect(createURLShowInputPrefilled).toHaveBeenCalledWith({
+        utubID: 3,
+        urlString: "https://example.com/p",
+        urlTitle: "T",
+      });
+      expect(getState().pendingShare).toBeNull();
+    });
+
+    it("on the active UTub prefills immediately without selectUTub", () => {
+      mobileState.mobile = true;
+      render({ rows: THREE_ROWS });
+      setState({ activeUTubID: 1 });
+      startAndPick(1);
+      pointerClick(el("ShareTargetConfirm"));
+
+      expect(selectUTub).not.toHaveBeenCalled();
+      expect(createURLShowInputPrefilled).toHaveBeenCalledOnce();
+      expect(
+        setMobileUIWhenUTubSelectedOrURLNavSelected,
+      ).toHaveBeenCalledOnce();
+      expect(getState().pendingShare).toBeNull();
+    });
+
+    it("passes an empty title through", () => {
+      render({ rows: THREE_ROWS });
+      setState({
+        activeUTubID: 1,
+        pendingShare: { url: "https://example.com/p", title: "" },
+      });
+      startAndPick(1);
+      pointerClick(el("ShareTargetConfirm"));
+      expect(
+        vi.mocked(createURLShowInputPrefilled).mock.calls[0]![0].urlTitle,
+      ).toBe("");
+    });
+
+    it("exits chooser mode without a cancel event or a tip", () => {
+      render({ rows: THREE_ROWS });
+      setState({ activeUTubID: 1 });
+      startAndPick(1);
+      pointerClick(el("ShareTargetConfirm"));
+
+      expect(getOpenForm()).toBeNull();
+      expect(cancelEvents()).toHaveLength(0);
+      expect(maybeShowNextTip).not.toHaveBeenCalled();
+      expect(document.body.classList.contains("shareChoosing")).toBe(false);
+      expect(rowEls().map((item) => item.getAttribute("tabindex"))).toEqual([
+        "0",
+        "0",
+        "0",
+      ]);
+    });
+
+    it("keeps the choosing class until keyup after a keyboard confirm", () => {
+      render({ rows: THREE_ROWS });
+      setState({ activeUTubID: 1 });
+      initShareChooser();
+      press({ target: row(1), key: "Enter" });
+      press({ target: row(1), key: "Enter" });
+
+      expect(createURLShowInputPrefilled).toHaveBeenCalledOnce();
+      expect(document.body.classList.contains("shareChoosing")).toBe(true);
+      press({ target: row(2), key: "Enter", type: "keyup" });
+      expect(document.body.classList.contains("shareChoosing")).toBe(false);
+      expect(selectUTub).not.toHaveBeenCalled();
+      expect(createURLShowInputPrefilled).toHaveBeenCalledOnce();
+      expect(getOpenForm()).toBeNull();
+    });
+
+    it("pagehide clears the held choosing class after a keyboard confirm", () => {
+      render({ rows: THREE_ROWS });
+      setState({ activeUTubID: 1 });
+      initShareChooser();
+      press({ target: row(1), key: "Enter" });
+      press({ target: row(1), key: "Enter" });
+      expect(document.body.classList.contains("shareChoosing")).toBe(true);
+      window.dispatchEvent(new Event("pagehide"));
+      expect(document.body.classList.contains("shareChoosing")).toBe(false);
+    });
+
+    it("Enter on the Confirm button holds the class; fallback timer and pagehide clear it", () => {
+      vi.useFakeTimers();
+      render({ rows: THREE_ROWS });
+      setState({ activeUTubID: 1 });
+      startAndPick(1);
+      press({ target: el("ShareTargetConfirm"), key: "Enter" });
+      el("ShareTargetConfirm").dispatchEvent(
+        new MouseEvent("click", { bubbles: true, detail: 0 }),
+      );
+      expect(document.body.classList.contains("shareChoosing")).toBe(true);
+      vi.advanceTimersByTime(301);
+      expect(document.body.classList.contains("shareChoosing")).toBe(false);
+    });
+
+    it("does nothing while Confirm is aria-disabled", () => {
+      render({ rows: THREE_ROWS });
+      initShareChooser();
+      pointerClick(el("ShareTargetConfirm"));
+      expect(selectUTub).not.toHaveBeenCalled();
+      expect(createURLShowInputPrefilled).not.toHaveBeenCalled();
+      expect(el("ShareTargetBanner").classList.contains("hidden")).toBe(false);
+    });
+
+    it("does nothing while another home form is open, then works once it closes", async () => {
+      render({ rows: THREE_ROWS });
+      setState({ activeUTubID: 1 });
+      startAndPick(1);
+      el("createUTubWrap").classList.remove("hidden");
+      await flushObservers();
+      expect(el("ShareTargetConfirm").getAttribute("aria-disabled")).toBe(
+        "true",
+      );
+      pointerClick(el("ShareTargetConfirm"));
+      expect(selectUTub).not.toHaveBeenCalled();
+      expect(createURLShowInputPrefilled).not.toHaveBeenCalled();
+      expect(document.body.classList.contains("shareChoosing")).toBe(true);
+
+      el("createUTubWrap").classList.add("hidden");
+      await flushObservers();
+      pointerClick(el("ShareTargetConfirm"));
+      expect(createURLShowInputPrefilled).toHaveBeenCalledOnce();
+    });
+
+    it("refuses when a non-chooser form id is open", () => {
+      render({ rows: THREE_ROWS });
+      setState({ activeUTubID: 1 });
+      startAndPick(1);
+      clearOpenForm();
+      setOpenForm("utub_create");
+      pointerClick(el("ShareTargetConfirm"));
+      expect(createURLShowInputPrefilled).not.toHaveBeenCalled();
+      expect(selectUTub).not.toHaveBeenCalled();
+      expect(document.body.classList.contains("shareChoosing")).toBe(true);
+    });
+
+    it("refuses on a non-active UTub while the create-UTub form is open", async () => {
+      render({ rows: THREE_ROWS });
+      startAndPick(3);
+      el("createUTubWrap").classList.remove("hidden");
+      await flushObservers();
+      pointerClick(el("ShareTargetConfirm"));
+      expect(selectUTub).not.toHaveBeenCalled();
+      expect(createURLShowInputPrefilled).not.toHaveBeenCalled();
+      expect(el("ShareTargetConfirm").getAttribute("aria-disabled")).toBe(
+        "true",
+      );
+      expect(
+        Array.from(document.querySelectorAll(".disabledReasonTooltip")).map(
+          (tooltip) => tooltip.textContent,
+        ),
+      ).toContain(STRINGS.SHARE_TARGET_CONFIRM_BLOCKED);
+    });
+
+    it("drops the subscription when a different UTub is selected first", () => {
+      render({ rows: THREE_ROWS });
+      startAndPick(3);
+      pointerClick(el("ShareTargetConfirm"));
+      selected(1);
+      selected(3);
+      expect(createURLShowInputPrefilled).not.toHaveBeenCalled();
+      expect(getState().pendingShare).toBeNull();
+    });
+
+    it("pagehide drops the subscription", () => {
+      render({ rows: THREE_ROWS });
+      startAndPick(3);
+      pointerClick(el("ShareTargetConfirm"));
+      window.dispatchEvent(new Event("pagehide"));
+      selected(3);
+      expect(createURLShowInputPrefilled).not.toHaveBeenCalled();
+      expect(getState().pendingShare).toBeNull();
+    });
+
+    it("a locked target shows the notice after a tick instead of the form", () => {
+      vi.useFakeTimers();
+      render({ rows: THREE_ROWS });
+      startAndPick(3);
+      pointerClick(el("ShareTargetConfirm"));
+      // Stands in for clearURLOutcomeBanner, an earlier UTUB_SELECTED listener.
+      const clearBanner = vi.fn();
+      const offClear = on(AppEvents.UTUB_SELECTED, clearBanner);
+      setState({ isCurrentUTubLocked: true });
+      selected(3);
+
+      expect(createURLShowInputPrefilled).not.toHaveBeenCalled();
+      expect(showURLOutcomeBanner).not.toHaveBeenCalled();
+      expect(getState().pendingShare).toBeNull();
+      expect(maybeShowNextTip).toHaveBeenCalledOnce();
+
+      vi.runAllTimers();
+      offClear();
+      const args = vi.mocked(showURLOutcomeBanner).mock.calls[0]![0];
+      expect(args.message).toBe(STRINGS.SHARE_TARGET_LOCKED_NOTICE);
+      expect(args.returnFocusTo.attr("utubid")).toBe("1");
+      expect(clearBanner).toHaveBeenCalledOnce();
+      expect(
+        vi.mocked(showURLOutcomeBanner).mock.invocationCallOrder[0],
+      ).toBeGreaterThan(clearBanner.mock.invocationCallOrder[0]!);
+    });
+
+    it("a locked target that is already active reads the lock at once and shows the notice after a tick", () => {
+      vi.useFakeTimers();
+      render({ rows: THREE_ROWS });
+      setState({ activeUTubID: 1, isCurrentUTubLocked: true });
+      startAndPick(1);
+      pointerClick(el("ShareTargetConfirm"));
+
+      expect(selectUTub).not.toHaveBeenCalled();
+      expect(createURLShowInputPrefilled).not.toHaveBeenCalled();
+      expect(showURLOutcomeBanner).not.toHaveBeenCalled();
+      vi.runAllTimers();
+      expect(showURLOutcomeBanner).toHaveBeenCalledOnce();
+    });
+
+    it("prefills after the listeners that were registered before the confirm", () => {
+      render({ rows: THREE_ROWS });
+      // Stands in for the deck reset, registered at init (before any confirm).
+      const resetForm = vi.fn();
+      const offReset = on(AppEvents.UTUB_SELECTED, resetForm);
+      startAndPick(3);
+      pointerClick(el("ShareTargetConfirm"));
+      selected(3);
+      offReset();
+      expect(
+        vi.mocked(createURLShowInputPrefilled).mock.invocationCallOrder[0],
+      ).toBeGreaterThan(resetForm.mock.invocationCallOrder[0]!);
+    });
+
+    it("does not prefill over a form opened while the UTub was loading", () => {
+      render({ rows: THREE_ROWS });
+      startAndPick(3);
+      pointerClick(el("ShareTargetConfirm"));
+      setOpenForm("utub_create");
+      selected(3);
+      expect(createURLShowInputPrefilled).not.toHaveBeenCalled();
+      expect(getState().pendingShare).toBeNull();
+      expect(maybeShowNextTip).toHaveBeenCalledOnce();
+    });
+
+    it("ends the share when the picked row is already .active but the store disagrees", () => {
+      render({ rows: THREE_ROWS });
+      row(3).classList.add("active");
+      startAndPick(3);
+      pointerClick(el("ShareTargetConfirm"));
+      expect(createURLShowInputPrefilled).not.toHaveBeenCalled();
+      expect(getState().pendingShare).toBeNull();
+    });
+
+    it("a different UTub selected first also re-evaluates the tip", () => {
+      render({ rows: THREE_ROWS });
+      startAndPick(3);
+      pointerClick(el("ShareTargetConfirm"));
+      selected(1);
+      expect(maybeShowNextTip).toHaveBeenCalledOnce();
     });
   });
 

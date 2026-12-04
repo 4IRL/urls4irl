@@ -1,9 +1,10 @@
 /**
  * Share chooser: with a pending Android share, turns the UTub list into a radio
  * group under the "Add shared link" banner. Picking a row names it on the Confirm
- * button; Cancel/Escape drop the shared link. (Confirm's own action is Step 7.)
+ * button; Cancel/Escape drop the shared link; Confirm opens the prefilled add-URL form.
  */
 
+import { $ } from "../../lib/globals.js";
 import { APP_CONFIG } from "../../lib/config.js";
 import { debug } from "../../lib/debug.js";
 import { AppEvents, on } from "../../lib/event-bus.js";
@@ -26,8 +27,12 @@ import {
   isMobile,
   setMobileUIWhenUTubDeckSelected,
   setMobileUIWhenUTubNotSelectedOrUTubDeleted,
+  setMobileUIWhenUTubSelectedOrURLNavSelected,
 } from "../mobile.js";
 import { maybeShowNextTip } from "../onboarding/nudges.js";
+import { selectUTub } from "../utubs/selectors.js";
+import { createURLShowInputPrefilled } from "../urls/cards/create.js";
+import { showURLOutcomeBanner } from "../urls/outcome-banner.js";
 import { SHARE_CHOOSING_CLASS } from "./state.js";
 
 const log = debug("share-target");
@@ -59,6 +64,7 @@ const RADIO_CLASS = "shareRadio";
 const LOCKED_NOTE_CLASS = "shareLockedNote";
 const CONFIRM_LABEL_CLASS = "shareConfirmLabel";
 const HIDDEN_CLASS = "hidden";
+const ACTIVE_CLASS = "active";
 const URL_PREVIEW_CHARS = 80;
 const KEYUP_HOLD_FALLBACK_MS = 300;
 
@@ -79,6 +85,7 @@ let listObserver: MutationObserver | null = null;
 let createWrapObserver: MutationObserver | null = null;
 let keyupHold: KeyupHold | null = null;
 let cancelKeydownKey: string | null = null;
+let confirmKeydownKey: string | null = null;
 
 function byId(id: string): HTMLElement | null {
   return document.getElementById(id);
@@ -236,21 +243,127 @@ function isConfirmDisabled(): boolean {
   return confirmButton()?.getAttribute("aria-disabled") === "true";
 }
 
-type ConfirmHandler = (args: { utubID: number }) => void;
+type ConfirmHandler = (args: {
+  utubID: number;
+  heldKey?: string | null;
+}) => void;
 
-// Step 7 registers the add here; until then an enabled Confirm only reports.
-let confirmHandler: ConfirmHandler | null = null;
-
-/** Registers what an enabled Confirm does (click, or Enter on the picked row). */
+/** Overrides what an enabled Confirm does (default: open the prefilled form). */
 export function setShareConfirmHandler(handler: ConfirmHandler | null): void {
-  confirmHandler = handler;
+  confirmHandler = handler ?? confirmPick;
 }
 
-function activateConfirm(): void {
+function activateConfirm({ heldKey }: { heldKey?: string | null }): void {
   if (!active || isConfirmDisabled() || pickedUTubID === null) return;
   log("confirm activated", { utubID: pickedUTubID });
-  confirmHandler?.({ utubID: pickedUTubID });
+  confirmHandler({ utubID: pickedUTubID, heldKey });
 }
+
+interface SharePayload {
+  url: string;
+  title: string;
+}
+
+let dropConfirmSubscription: (() => void) | null = null;
+
+function focusFirstRowOrCreate(): JQuery {
+  const firstRow = getRows().find(
+    (candidate) => !candidate.classList.contains(HIDDEN_CLASS),
+  );
+  if (firstRow !== undefined) return $(firstRow);
+  return $(`#${CREATE_BUTTON_ID}`);
+}
+
+function finishShare(): void {
+  setState({ pendingShare: null });
+}
+
+// The UTub is open (selected, or already the active one): prefill, or report a
+// target that turned out locked. The store flag is set before UTUB_SELECTED fires.
+function openPrefilledForm({
+  utubID,
+  payload,
+}: {
+  utubID: number;
+  payload: SharePayload;
+}): void {
+  if (getState().isCurrentUTubLocked) {
+    const returnFocusTo = focusFirstRowOrCreate();
+    // After clearURLOutcomeBanner (a UTUB_SELECTED listener) has run.
+    setTimeout(() => {
+      showURLOutcomeBanner({
+        variant: "partial",
+        message: APP_CONFIG.strings.SHARE_TARGET_LOCKED_NOTICE,
+        returnFocusTo,
+      });
+    }, 0);
+    finishShare();
+    maybeShowNextTip();
+    return;
+  }
+  createURLShowInputPrefilled({
+    utubID,
+    urlString: payload.url,
+    urlTitle: payload.title,
+  });
+  finishShare();
+}
+
+function confirmPick({
+  utubID,
+  heldKey,
+}: {
+  utubID: number;
+  heldKey?: string | null;
+}): void {
+  // Backstop: Confirm is already aria-disabled while another form is open.
+  if (isForeignFormOpen()) return;
+  const payload = getState().pendingShare;
+  const pickedRow = findRow(utubID);
+  if (payload === null || payload === undefined || pickedRow === null) return;
+
+  exitShareChooser({ heldKey, confirming: true });
+
+  if (getState().activeUTubID === utubID) {
+    if (isMobile()) setMobileUIWhenUTubSelectedOrURLNavSelected();
+    openPrefilledForm({ utubID, payload });
+    return;
+  }
+
+  // selectUTub is a no-op on an already-active row (no UTUB_SELECTED would ever
+  // fire), so the share would linger; end it instead of waiting.
+  if (pickedRow.classList.contains(ACTIVE_CLASS)) {
+    finishShare();
+    maybeShowNextTip();
+    return;
+  }
+
+  dropConfirmSubscription?.();
+  const offSelected = on(AppEvents.UTUB_SELECTED, ({ utubID: selectedID }) => {
+    dropConfirmSubscription?.();
+    // The chooser released its form slot at exit, so the user may have opened
+    // another form while the fetch ran: never prefill over it.
+    if (selectedID !== utubID || isForeignFormOpen()) {
+      finishShare();
+      maybeShowNextTip();
+      return;
+    }
+    openPrefilledForm({ utubID, payload });
+  });
+  const onPageHide = (): void => {
+    dropConfirmSubscription?.();
+    finishShare();
+  };
+  window.addEventListener("pagehide", onPageHide);
+  dropConfirmSubscription = () => {
+    offSelected();
+    window.removeEventListener("pagehide", onPageHide);
+    dropConfirmSubscription = null;
+  };
+  selectUTub(utubID, $(pickedRow));
+}
+
+let confirmHandler: ConfirmHandler = confirmPick;
 
 // ------------------------------------------------------------------ rows
 
@@ -443,7 +556,7 @@ function onListKeydown(event: KeyboardEvent): void {
   if (event.key === KEYS.ENTER) {
     event.preventDefault();
     if (!isRowPickable(row)) return;
-    if (rowID === pickedUTubID) activateConfirm();
+    if (rowID === pickedUTubID) activateConfirm({ heldKey: KEYS.ENTER });
     else setPick({ utubID: rowID });
   }
 }
@@ -478,8 +591,18 @@ function onCancelClick(event: MouseEvent): void {
   cancelChooser({ trigger: "cancel_button", heldKey });
 }
 
-function onConfirmClick(): void {
-  activateConfirm();
+function onConfirmKeydown(event: KeyboardEvent): void {
+  confirmKeydownKey = event.key;
+}
+
+function onConfirmClick(event: MouseEvent): void {
+  // Same as Cancel: Enter clicks on keydown, so hold the class until its keyup.
+  const heldKey =
+    event.detail === 0 && confirmKeydownKey === KEYS.ENTER
+      ? KEYS.ENTER
+      : undefined;
+  confirmKeydownKey = null;
+  activateConfirm({ heldKey });
 }
 
 // ------------------------------------------------------------- inert controls
@@ -548,8 +671,10 @@ function focusAfterExit(): void {
  */
 export function exitShareChooser({
   heldKey,
+  confirming = false,
 }: {
   heldKey?: string | null;
+  confirming?: boolean;
 }): void {
   if (!active) return;
   active = false;
@@ -575,11 +700,14 @@ export function exitShareChooser({
 
   pickedUTubID = null;
   inNoUTubsState = false;
-  setState({ pendingShare: null });
+  // Confirm keeps the payload for the prefill and neither refocuses a row nor
+  // re-evaluates the tip (the add-URL form takes focus and is open).
+  if (!confirming) setState({ pendingShare: null });
 
   if (heldKey !== undefined) holdChoosingClassUntilKeyup({ key: heldKey });
   else document.body.classList.remove(SHARE_CHOOSING_CLASS);
 
+  if (confirming) return;
   focusAfterExit();
   maybeShowNextTip();
 }
@@ -727,7 +855,16 @@ function activate({ url }: { url: string }): void {
   }
   const confirm = confirmButton();
   if (confirm !== null) {
-    addListener({ target: confirm, type: "click", handler: onConfirmClick });
+    addListener({
+      target: confirm,
+      type: "keydown",
+      handler: onConfirmKeydown as EventListener,
+    });
+    addListener({
+      target: confirm,
+      type: "click",
+      handler: onConfirmClick as EventListener,
+    });
   }
 
   applyInertControls();
@@ -791,5 +928,7 @@ export function _resetShareChooserForTests(): void {
   pickedUTubID = null;
   inNoUTubsState = false;
   trashWasHidden = false;
-  confirmHandler = null;
+  confirmHandler = confirmPick;
+  confirmKeydownKey = null;
+  dropConfirmSubscription?.();
 }

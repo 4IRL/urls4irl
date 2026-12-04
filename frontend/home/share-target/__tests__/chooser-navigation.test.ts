@@ -15,6 +15,10 @@ vi.mock("../../mobile.js", () => ({
   setMobileUIWhenUTubDeckSelected: vi.fn(),
   setMobileUIWhenUTubNotSelectedOrUTubDeleted: vi.fn(),
 }));
+vi.mock("../../utubs/selectors.js", () => ({ selectUTub: vi.fn() }));
+vi.mock("../../urls/cards/create.js", () => ({
+  createURLShowInputPrefilled: vi.fn(),
+}));
 vi.mock("../../onboarding/nudges.js", () => ({ maybeShowNextTip: vi.fn() }));
 vi.mock("../../collapsible-decks.js", () => ({
   refreshDeckHeaderDisclosure: vi.fn(),
