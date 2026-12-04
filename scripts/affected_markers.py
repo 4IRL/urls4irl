@@ -116,6 +116,9 @@ _METRICS: tuple[str, ...] = ("cli", "metrics_ui")
 _SYSTEM: tuple[str, ...] = ("cli",)
 _API_V1: tuple[str, ...] = ("mobile_api",)
 _SHORT_LINKS: tuple[str, ...] = ("short_links",)
+# The share-target route's integration tests live in tests/integration/utuburls/
+# (marker `urls`); the pure payload extractor is covered by `unit`.
+_SHARE_TARGET: tuple[str, ...] = ("urls", "unit")
 _INVITE_LINKS: tuple[str, ...] = ("invite_links",)
 _INVITE_LINKS_UI: tuple[str, ...] = ("invite_links_ui",)
 _INVITE_PAGE: tuple[str, ...] = _union(_INVITE_LINKS, _INVITE_LINKS_UI)
@@ -136,6 +139,7 @@ BLUEPRINT_MARKERS: dict[str, tuple[str, ...]] = {
     "api_v1": _API_V1,
     "short_links": _SHORT_LINKS,
     "invite_links": _INVITE_LINKS,
+    "share_target": _SHARE_TARGET,
 }
 
 # Added on top of the row's blueprint markers. The admin metrics page's own
@@ -500,6 +504,7 @@ PATH_MARKERS: tuple[MarkerRow, ...] = (
     ("backend/urls/*", _URLS),
     ("backend/short_links/*", ("short_links", "unit")),
     ("backend/invite_links/*", ("invite_links", "unit")),
+    ("backend/share_target/*", _SHARE_TARGET),
     # backend/tags/ serves the utub_tags and utub_url_tags blueprints.
     ("backend/tags/*", _TAGS),
     ("backend/search/*", _SEARCH),

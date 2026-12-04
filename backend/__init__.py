@@ -314,6 +314,7 @@ def create_app(
     from backend.members.routes import members
     from backend.metrics.routes import metrics
     from backend.search.routes import search
+    from backend.share_target.routes import share_target
     from backend.short_links.routes import short_links
     from backend.splash.routes import splash
     from backend.system.routes import system
@@ -340,6 +341,7 @@ def create_app(
     app.register_blueprint(members)
     app.register_blueprint(metrics)
     app.register_blueprint(search)
+    app.register_blueprint(share_target)
     app.register_blueprint(short_links)
     app.register_blueprint(splash)
     app.register_blueprint(system)

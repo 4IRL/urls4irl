@@ -29,6 +29,10 @@ from backend.metrics.tag_batch import (
 )
 from backend.metrics.utub_buckets import UTUB_AGE_BUCKETS, UTUB_SIZE_BUCKETS
 from backend.search.constants import SEARCH_FIELD_ORDER_VALUES
+from backend.share_target.constants import (
+    SHARE_TARGET_METRIC_AUTH_STATE_VALUES,
+    SHARE_TARGET_METRIC_OUTCOME_VALUES,
+)
 from backend.urls.constants import URL_RESTORE_TARGETS
 
 # ---------------------------------------------------------------------------
@@ -579,6 +583,13 @@ class _DimInviteLinkViewed(BaseModel):
     device_type: _StrictDeviceType = Field(default=DeviceType.DESKTOP)
 
 
+class _DimShareTargetReceived(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    outcome: Literal[SHARE_TARGET_METRIC_OUTCOME_VALUES]  # type: ignore[valid-type]
+    auth_state: Literal[SHARE_TARGET_METRIC_AUTH_STATE_VALUES]  # type: ignore[valid-type]
+    device_type: _StrictDeviceType = Field(default=DeviceType.DESKTOP)
+
+
 # ---------------------------------------------------------------------------
 # DIMENSION_MODELS — every member of EventName keyed. `None` for events
 # without dimensions. Order mirrors `EventName` for review-friendliness.
@@ -616,6 +627,7 @@ DIMENSION_MODELS: dict[EventName, type[BaseModel] | None] = {
     EventName.REGISTER_SUCCESS: _DimDeviceOnly,
     EventName.SHORT_LINK_MINTED: _DimDeviceOnly,
     EventName.SHORT_LINK_RESOLVED: _DimDeviceOnly,
+    EventName.SHARE_TARGET_RECEIVED: _DimShareTargetReceived,
     EventName.SHORT_LINK_REVOKED: _DimDeviceOnly,
     EventName.TAG_APPLIED: _DimTagApplied,
     EventName.TAGS_APPLIED_BATCH: _DimTagsAppliedBatch,

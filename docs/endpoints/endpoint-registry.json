@@ -3847,6 +3847,27 @@
       ]
     },
     {
+      "blueprint": "share_target",
+      "decorators": [
+        "limiter.limit(SHARE_TARGET_RATE_LIMIT)"
+      ],
+      "endpoint": "share_target.share",
+      "handler": "backend/share_target/routes.py:share",
+      "js": {
+        "indirect": null,
+        "no_js": "full-page-navigation",
+        "route_keys": [],
+        "template_url_for": []
+      },
+      "methods": [
+        "GET"
+      ],
+      "rule": "/share",
+      "schemas": null,
+      "services": [],
+      "templates": []
+    },
+    {
       "blueprint": "system",
       "decorators": [
         "limiter.exempt"

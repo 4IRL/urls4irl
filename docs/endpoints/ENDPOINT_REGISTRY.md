@@ -937,6 +937,17 @@ Mechanical map of every app route: handler, decorators, service, schema, templat
 - **Template:** —
 - **JS:** keys: `crossUtubSearch`
 
+## share_target
+
+### `GET /share` — `share_target.share`
+
+- **Handler:** `backend/share_target/routes.py:share`
+- **Decorators:** `limiter.limit(SHARE_TARGET_RATE_LIMIT)`
+- **Service:** —
+- **Schema:** —
+- **Template:** —
+- **JS:** no-js: full-page-navigation
+
 ## short_links
 
 ### `GET /s/<code>` — `short_links.resolve_short_link`
