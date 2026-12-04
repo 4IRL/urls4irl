@@ -3847,6 +3847,27 @@
       ]
     },
     {
+      "blueprint": "system",
+      "decorators": [
+        "limiter.exempt"
+      ],
+      "endpoint": "system.service_worker",
+      "handler": "backend/system/routes.py:service_worker",
+      "js": {
+        "indirect": null,
+        "no_js": "full-page-navigation",
+        "route_keys": [],
+        "template_url_for": []
+      },
+      "methods": [
+        "GET"
+      ],
+      "rule": "/sw.js",
+      "schemas": null,
+      "services": [],
+      "templates": []
+    },
+    {
       "blueprint": "users",
       "decorators": [],
       "endpoint": "users.terms_and_conditions",

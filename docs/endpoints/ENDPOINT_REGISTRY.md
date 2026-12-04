@@ -1132,6 +1132,15 @@ Mechanical map of every app route: handler, decorators, service, schema, templat
 - **Template:** —
 - **JS:** no-js: infra-probe
 
+### `GET /sw.js` — `system.service_worker`
+
+- **Handler:** `backend/system/routes.py:service_worker`
+- **Decorators:** `limiter.exempt`
+- **Service:** —
+- **Schema:** —
+- **Template:** —
+- **JS:** no-js: full-page-navigation
+
 ## urls
 
 ### `POST /utubs/<int:utub_id>/urls` — `urls.create_url`

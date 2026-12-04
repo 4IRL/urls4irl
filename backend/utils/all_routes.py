@@ -174,6 +174,7 @@ class SYSTEM_ROUTES:
     _SYSTEM = "system."
     HEALTH = _SYSTEM + "health"
     HEALTH_DEEP = _SYSTEM + "health_deep"
+    SERVICE_WORKER = _SYSTEM + "service_worker"
 
 
 class UTUB_ROUTES:

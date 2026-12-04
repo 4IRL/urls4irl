@@ -13,7 +13,12 @@ from backend.utils.strings.config_strs import CONFIG_ENVS
 
 # Probe traffic (health checks, watchdog) is noise, not product usage.
 _SKIP_ENDPOINTS: frozenset[str] = frozenset(
-    {"static", SYSTEM_ROUTES.HEALTH, SYSTEM_ROUTES.HEALTH_DEEP}
+    {
+        "static",
+        SYSTEM_ROUTES.HEALTH,
+        SYSTEM_ROUTES.HEALTH_DEEP,
+        SYSTEM_ROUTES.SERVICE_WORKER,
+    }
 )
 _METRICS_BLUEPRINT_NAME: str = "metrics"
 

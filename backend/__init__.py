@@ -16,7 +16,7 @@ from flask import (
     session,
     url_for,
 )
-from flask.sessions import SessionMixin
+from flask.sessions import NullSession, SessionMixin
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_login import LoginManager, user_logged_in
@@ -414,13 +414,36 @@ def apply_proxy_fix(app: Flask) -> None:
 
 # Probe endpoints stay off the session: a session-Redis outage must not 500 them.
 _SESSION_FREE_ENDPOINTS: frozenset[str] = frozenset(
-    {SYSTEM_ROUTES.HEALTH, SYSTEM_ROUTES.HEALTH_DEEP}
+    {SYSTEM_ROUTES.HEALTH, SYSTEM_ROUTES.HEALTH_DEEP, SYSTEM_ROUTES.SERVICE_WORKER}
 )
 _HEALTH_CSP = "default-src 'none'; frame-ancestors 'none'"
+_HEALTH_HEADERS: tuple[str, str] = (_HEALTH_CSP, CONFIG_ENVS.NO_STORE_VALUE)
+# (CSP, Cache-Control) per session-free endpoint. Unmapped endpoints fall back to
+# the health values (fail closed).
+_SESSION_FREE_HEADERS: dict[str, tuple[str, str]] = {
+    SYSTEM_ROUTES.HEALTH: _HEALTH_HEADERS,
+    SYSTEM_ROUTES.HEALTH_DEEP: _HEALTH_HEADERS,
+    SYSTEM_ROUTES.SERVICE_WORKER: (
+        CONFIG_ENVS.SERVICE_WORKER_CSP,
+        CONFIG_ENVS.NO_CACHE_VALUE,
+    ),
+}
+
+
+def session_free_headers(endpoint: str | None) -> tuple[str, str]:
+    """Return (Content-Security-Policy, Cache-Control) for a session-free endpoint."""
+    if endpoint is None:
+        return _HEALTH_HEADERS
+    return _SESSION_FREE_HEADERS.get(endpoint, _HEALTH_HEADERS)
 
 
 def _is_session_free_request() -> bool:
-    return request.endpoint in _SESSION_FREE_ENDPOINTS
+    # A null session also covers a session-free path that failed routing (e.g. a
+    # 405 on POST /sw.js), where request.endpoint is None.
+    return request.endpoint in _SESSION_FREE_ENDPOINTS or isinstance(
+        session._get_current_object(),
+        NullSession,  # type: ignore[attr-defined]
+    )
 
 
 def make_health_paths_session_free(app: Flask) -> None:
@@ -481,9 +504,10 @@ def add_security_headers(app: Flask):
     @app.after_request
     def _add_security_headers(response: Response):
         if _is_session_free_request():
-            response.headers[CONFIG_ENVS.CONTENT_SECURITY_POLICY] = _HEALTH_CSP
+            csp, cache_control = session_free_headers(request.endpoint)
+            response.headers[CONFIG_ENVS.CONTENT_SECURITY_POLICY] = csp
             # An intermediary caching a probe result would mask an outage.
-            response.headers[CONFIG_ENVS.CACHE_CONTROL] = CONFIG_ENVS.NO_STORE_VALUE
+            response.headers[CONFIG_ENVS.CACHE_CONTROL] = cache_control
             _set_static_security_headers(response)
             return response
 
