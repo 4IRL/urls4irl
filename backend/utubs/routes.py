@@ -126,6 +126,7 @@ def home() -> str | WerkzeugResponse:
         return render_home_page(
             email_change_banner=email_change_banner,
             preferences_context=preferences_context,
+            consume_share=True,
         )
 
     if not validate_home_query_params():

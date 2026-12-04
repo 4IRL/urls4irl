@@ -118,6 +118,9 @@ vi.mock("../home/members/transfer-picker.js", () => ({
 vi.mock("../home/onboarding/nudges.js", () => ({
   initOnboardingNudges: track("initOnboardingNudges"),
 }));
+vi.mock("../home/share-notice.js", () => ({
+  initShareNoLinkNotice: track("initShareNoLinkNotice"),
+}));
 vi.mock("../home/panel-settings/index.js", () => ({
   initPanelSettings: track("initPanelSettings"),
 }));

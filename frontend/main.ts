@@ -49,6 +49,7 @@ import "./home/members/deck.js";
 import "./home/tags/deck.js";
 import { initTransferPicker } from "./home/members/transfer-picker.js";
 import { initOnboardingNudges } from "./home/onboarding/nudges.js";
+import { initShareNoLinkNotice } from "./home/share-notice.js";
 import { initPanelSettings } from "./home/panel-settings/index.js";
 import { registerUrlsSettingsSection } from "./home/urls/settings-section.js";
 import { registerUrlsPersonalSettingsSection } from "./home/urls/personal-settings-section.js";
@@ -138,6 +139,7 @@ $(document).ready(() => {
   // initialised state" invariant.
   initTooltips();
   initOnboardingNudges();
+  initShareNoLinkNotice();
 });
 
 // Initialize window events (must be outside DOM ready)

@@ -47,6 +47,7 @@ from backend.schemas.users import (
     UpdateTagDisplayPreferencesResponseSchema,
     UpdateUtubListPreferencesResponseSchema,
 )
+from backend.share_target.services import clear_pending_share
 from backend.splash.constants import OAuthLinkErrorCodes
 from backend.splash.services.oauth.linking_service import (
     build_connected_accounts_context,
@@ -180,6 +181,7 @@ def logout():
     logout_user()
     if EMAILS.EMAIL_VALIDATED_SESS_KEY in session.keys():
         session.pop(EMAILS.EMAIL_VALIDATED_SESS_KEY)
+    clear_pending_share()
     return redirect(url_for(ROUTES.SPLASH.SPLASH_PAGE))
 
 

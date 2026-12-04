@@ -44,6 +44,7 @@ from backend.utils.strings.onboarding_strs import (
     ONBOARDING_CREATE_UTUB_TIP_TITLE,
 )
 from backend.utils.strings.search_strs import CROSS_SEARCH_NO_RESULTS
+from backend.utils.strings.share_target_strs import SHARE_TARGET_STRS
 from backend.utils.strings.splash_form_strs import (
     CONFIRM_EMAIL_TITLE,
     GITHUB_OAUTH_LOGIN_BUTTON_TEXT,
@@ -173,6 +174,9 @@ class UI_TEST_STRINGS:
     GITHUB_OAUTH_LOGIN_BUTTON_TEXT = GITHUB_OAUTH_LOGIN_BUTTON_TEXT
     GITHUB_OAUTH_REGISTER_BUTTON_TEXT = GITHUB_OAUTH_REGISTER_BUTTON_TEXT
     CONFIRM_EMAIL_TITLE = CONFIRM_EMAIL_TITLE
+
+    # Share target: the dismissible no-link notice rendered on /home
+    SHARE_TARGET_NO_LINK_NOTICE = SHARE_TARGET_STRS.NO_LINK_NOTICE
 
     # Google OAuth — reject-page copy re-exported so UI tests assert the
     # rendered banner text against the same backend source

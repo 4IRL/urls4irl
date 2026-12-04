@@ -28,6 +28,7 @@ from backend.schemas.users import (
     ChangePasswordResponseSchema,
     ChangeUsernameResponseSchema,
 )
+from backend.share_target.services import clear_pending_share
 from backend.splash.constants import LOGIN_FAILURE_REASON_BAD_PASSWORD
 from backend.splash.services.forgot_password import provider_display_name
 from backend.splash.services.oauth.constants import (
@@ -718,6 +719,7 @@ def apply_account_deletion(
     logout_user()
     if EMAILS.EMAIL_VALIDATED_SESS_KEY in session.keys():
         session.pop(EMAILS.EMAIL_VALIDATED_SESS_KEY)
+    clear_pending_share()
 
     return APIResponse(
         status_code=200,
@@ -770,6 +772,7 @@ def apply_logout_everywhere(*, user_id: int) -> FlaskResponse:
     logout_user()
     if EMAILS.EMAIL_VALIDATED_SESS_KEY in session.keys():
         session.pop(EMAILS.EMAIL_VALIDATED_SESS_KEY)
+    clear_pending_share()
 
     return APIResponse(
         status_code=200,
