@@ -559,6 +559,7 @@ def add_security_headers(app: Flask):
             "default-src 'none'; "
             + valid_connects
             + "manifest-src 'self'; "
+            + "worker-src 'self'; "
             + valid_scripts
             + valid_styles
             + valid_style_elems
