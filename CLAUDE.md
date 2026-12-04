@@ -35,6 +35,7 @@ The keys Plans store, Bot identity, Bot push script, Token generator, GitHub pro
   | Affected tests (diff-scoped) | `make test-affected` (agent tier: `make test-agent`; preview: `make affected-markers`) |
   | Build | `make vite-build` |
   | Lint / format | `make lint` · `make format-check` · `make typecheck` (fix: `make format`); onboard a clone/worktree with `make setup` (worktree-init `.env`/secrets links + toolchain + hook + capacity). The pre-commit hook runs these automatically **only if the hook is installed** (`make setup`, or `make hooks` alone; check with `make hooks-check`) |
+  | Notifs manifest lint | `make lint-manifest NOTIFS_SRC=<4irl-notifs checkout at the lint.yml pin>` |
   | Workflow image wiring check | `make test-workflow-image` |
   | Seeded invite link path (dev only) | `make invite-token s=<live_unlimited\|live_limited\|expired\|used_up\|revoked>` (after `make addmock`; `live_limited` opens state 3, the preview) |
   | Regenerate types | `make generate-types` |
