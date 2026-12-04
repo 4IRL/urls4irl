@@ -58,6 +58,7 @@ const appConfig = {
   // Default to the non-prod path so tests exercise the ?resetNudges hook
   // (which is disabled in production).
   isProduction: false,
+  serviceWorkerEnabled: false,
   routes: {
     home: "/",
     createUTub: "/utubs",
@@ -114,6 +115,7 @@ const appConfig = {
     contactUs: "/contact",
     crossUtubSearch: "/search",
     metricsIngest: "/api/metrics",
+    serviceWorker: "/sw.js",
     // Admin-only keys (backend merges these in only for admins).
     metricsQueryTop: "/api/metrics/query/top",
     metricsQueryTimeseries: "/api/metrics/query/timeseries",

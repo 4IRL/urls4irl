@@ -14,6 +14,7 @@ import { setupCSRF } from "./lib/csrf.js";
 import { initCookieBanner } from "./lib/cookie-banner.js";
 import { initMetricsClient } from "./lib/metrics-client.js";
 import { initTooltips } from "./lib/tooltips.js";
+import { registerServiceWorker } from "./lib/register-sw.js";
 
 import { initBtnsForms } from "./home/btns-forms.js";
 import { initVisibilityHandlers } from "./home/visibility.js";
@@ -141,3 +142,5 @@ $(document).ready(() => {
 
 // Initialize window events (must be outside DOM ready)
 initWindowEvents();
+
+registerServiceWorker();

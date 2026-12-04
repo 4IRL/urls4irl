@@ -176,6 +176,9 @@ class Config:
     MAILJET_API_KEY = environ.get(ENV.MAILJET_API_KEY)
     MAILJET_SECRET_KEY = environ.get(ENV.MAILJET_SECRET_KEY)
     TESTING = False
+    # Registers the offline-fallback service worker. On in real environments,
+    # off in every test config (overridden below).
+    SERVICE_WORKER_ENABLED = True
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     # No SQLALCHEMY_ENGINE_OPTIONS pool settings here: scripts/capacity.py
     # CONN_PER_WORKER assumes SQLAlchemy's default pool; update it if added.
@@ -262,6 +265,7 @@ class ConfigProd(Config):
 
 class ConfigTest(Config):
     TESTING = True
+    SERVICE_WORKER_ENABLED = False
     SQLALCHEMY_BINDS = {"test": TEST_DB_URI}
     SQLALCHEMY_DATABASE_URI = TEST_DB_URI
     UI_TESTING = False
@@ -291,6 +295,7 @@ class ConfigTest(Config):
 
 class ConfigTestUI(ConfigTest):
     UI_TESTING = True
+    SERVICE_WORKER_ENABLED = False
     SESSION_COOKIE_SECURE = False
     # The functional-test app is a live Flask server (started by
     # `tests/functional/ui_test_setup.run_app`) whose email routes execute the

@@ -45,6 +45,7 @@ export interface AppRoutes {
   contactUs: string;
   crossUtubSearch: string;
   metricsIngest: string;
+  serviceWorker: string;
 
   // Dynamic single-param routes
   getUTub: (id: number) => string;
@@ -165,6 +166,7 @@ export interface AppConfig {
   readonly strings: Readonly<Record<string, string>>;
   readonly debugEnabled: boolean;
   readonly isProduction: boolean;
+  readonly serviceWorkerEnabled: boolean;
 }
 
 const configScript: HTMLElement | null = document.getElementById("app-config");
@@ -177,6 +179,7 @@ const rawConfig: {
   strings: Record<string, string>;
   debugEnabled: boolean;
   isProduction: boolean;
+  serviceWorkerEnabled?: unknown;
 } = (() => {
   if (!configScript.textContent) {
     throw new Error("App configuration script element is empty");
@@ -314,6 +317,7 @@ export const APP_CONFIG: AppConfig = Object.freeze({
     contactUs: rawConfig.routes.contactUs,
     crossUtubSearch: rawConfig.routes.crossUtubSearch,
     metricsIngest: rawConfig.routes.metricsIngest,
+    serviceWorker: rawConfig.routes.serviceWorker,
   }),
   adminRoutes: Object.freeze({
     metricsQueryTop: rawConfig.routes.metricsQueryTop,
@@ -337,6 +341,8 @@ export const APP_CONFIG: AppConfig = Object.freeze({
   strings: Object.freeze(rawConfig.strings),
   debugEnabled: rawConfig.debugEnabled,
   isProduction: rawConfig.isProduction,
+  // Fail closed: anything but the literal `true` means disabled.
+  serviceWorkerEnabled: rawConfig.serviceWorkerEnabled === true,
 }) as AppConfig;
 
 /**

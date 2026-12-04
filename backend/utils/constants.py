@@ -3284,6 +3284,7 @@ def build_frontend_config(*, anonymous: bool = False) -> dict:
         strings=generate_strings_js(),
         debugEnabled=debug_enabled,
         isProduction=current_app.config["PRODUCTION"],
+        serviceWorkerEnabled=current_app.config.get("SERVICE_WORKER_ENABLED", False),
     )
 
 

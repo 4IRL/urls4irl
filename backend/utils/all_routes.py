@@ -378,6 +378,8 @@ JS_ROUTES: dict[str, JsRoute] = {
     "crossUtubSearch": JsRoute(SEARCH_ROUTES.SEARCH, {}),
     # Metrics ingest (emitted from every page)
     "metricsIngest": JsRoute(METRICS_ROUTES.INGEST, {}),
+    # Offline-fallback service worker (registered from main.ts / splash.ts)
+    "serviceWorker": JsRoute(SYSTEM_ROUTES.SERVICE_WORKER, {}),
 }
 
 ADMIN_JS_ROUTES: dict[str, JsRoute] = {

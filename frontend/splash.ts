@@ -8,6 +8,7 @@ import { setupCSRF } from "./lib/csrf.js";
 import { registerJQueryPlugins } from "./lib/jquery-plugins.js";
 import { initCookieBanner } from "./lib/cookie-banner.js";
 import { initMetricsClient } from "./lib/metrics-client.js";
+import { registerServiceWorker } from "./lib/register-sw.js";
 import { initNavbar } from "./splash/navbar.js";
 import { initSplash } from "./splash/init.js";
 import { initResetPasswordForm } from "./splash/reset-password-form.js";
@@ -26,6 +27,8 @@ setupCSRF();
 
 // Initialize cookie banner
 initCookieBanner();
+
+registerServiceWorker();
 
 function initResetPasswordIfPresent(): void {
   const modalForm = $("#ModalForm[data-modal-type='reset-password']");

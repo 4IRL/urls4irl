@@ -1139,7 +1139,7 @@ Mechanical map of every app route: handler, decorators, service, schema, templat
 - **Service:** —
 - **Schema:** —
 - **Template:** —
-- **JS:** no-js: full-page-navigation
+- **JS:** keys: `serviceWorker`
 
 ## urls
 
