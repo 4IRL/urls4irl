@@ -26,6 +26,7 @@ from backend.utils.strings import url_strs, utub_strs
 from backend.utils.strings.admin_metrics_strs import ADMIN_METRICS_STRINGS
 from backend.utils.strings.config_strs import CONFIG_ENVS
 from backend.utils.strings.json_strs import NOT_AUTHORIZED
+from backend.utils.strings.share_target_strs import SHARE_TARGET_STRS
 from backend.utils.strings.trash_strs import TRASH_UI
 from backend.utubs.constants import MAX_PINNED_UTUBS
 from tests.utils_for_test import create_secondary_app
@@ -549,6 +550,30 @@ def test_generate_constants_js_includes_max_pinned_utubs():
 
 def test_pin_cap_message_embeds_cap():
     assert str(MAX_PINNED_UTUBS) in utub_strs.UTUB_PINS_CAP_REACHED
+
+
+def test_generate_strings_js_includes_share_target_strings():
+    """The share chooser TS reads each of these through APP_CONFIG.strings."""
+    strings = generate_strings_js()
+    expected = {
+        "SHARE_TARGET_ANNOUNCE": SHARE_TARGET_STRS.ANNOUNCE,
+        "SHARE_TARGET_CONFIRM_ADD_TO": SHARE_TARGET_STRS.CONFIRM_ADD_TO,
+        "SHARE_TARGET_CONFIRM_PICK": SHARE_TARGET_STRS.CONFIRM_PICK,
+        "SHARE_TARGET_CONFIRM_BLOCKED": SHARE_TARGET_STRS.CONFIRM_BLOCKED,
+        "SHARE_TARGET_INERT_REASON": SHARE_TARGET_STRS.INERT_REASON,
+        "SHARE_TARGET_NO_UTUBS": SHARE_TARGET_STRS.NO_UTUBS,
+        "SHARE_TARGET_ALL_LOCKED": SHARE_TARGET_STRS.ALL_LOCKED,
+        "SHARE_TARGET_CONFIRM_HINT": SHARE_TARGET_STRS.CONFIRM_HINT,
+        "SHARE_TARGET_LOCKED_NOTICE": SHARE_TARGET_STRS.LOCKED_NOTICE,
+    }
+    assert expected["SHARE_TARGET_ANNOUNCE"] == (
+        "Add shared link. Choose a UTub to add it to."
+    )
+    assert expected["SHARE_TARGET_CONFIRM_ADD_TO"] == "Add to "
+    for key, value in expected.items():
+        assert key in strings, f"generate_strings_js() is missing {key}"
+        assert strings[key] == value
+    assert "SHARE_TARGET_NO_LINK_NOTICE" not in strings
 
 
 def test_generate_strings_js_includes_delete_undo_strings():

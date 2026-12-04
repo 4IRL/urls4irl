@@ -4,6 +4,7 @@ import { emit } from "../lib/metrics-client.js";
 import { UI_EVENTS } from "../types/metrics-events.js";
 import { LHS_COLLAPSE_SOURCE } from "../types/metrics-dim-values.js";
 import { isMobile } from "./mobile.js";
+import { isShareChoosing } from "./share-target/state.js";
 import { closeUTubNameFilter } from "./utubs/search.js";
 import { closeMemberNameFilter } from "./members/search.js";
 import { closeTagNameFilter } from "./tags/search.js";
@@ -55,6 +56,8 @@ export function setUserCollapsedLHS({
   source: LhsToggleSource;
 }): void {
   if (isMobile()) return;
+  // The share chooser must stay visible: no state change, no metric.
+  if (isShareChoosing()) return;
   userCollapsedLHS = collapsed;
   applyLeftPanelVisibility();
   if (collapsed) {

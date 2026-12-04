@@ -63,6 +63,7 @@ HomeForm = Literal[
     "member_invite",
     "bulk_copy",
     "transfer_owner",
+    "share_target_choose",
 ]
 
 # All forms that can surface a client-side validation error — home forms

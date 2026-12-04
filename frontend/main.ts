@@ -50,6 +50,8 @@ import "./home/tags/deck.js";
 import { initTransferPicker } from "./home/members/transfer-picker.js";
 import { initOnboardingNudges } from "./home/onboarding/nudges.js";
 import { initShareNoLinkNotice } from "./home/share-notice.js";
+import { loadInitialShareState } from "./home/share-target/state.js";
+import { initShareChooser } from "./home/share-target/chooser.js";
 import { initPanelSettings } from "./home/panel-settings/index.js";
 import { registerUrlsSettingsSection } from "./home/urls/settings-section.js";
 import { registerUrlsPersonalSettingsSection } from "./home/urls/personal-settings-section.js";
@@ -78,6 +80,7 @@ setupCSRF();
 // Initialize on DOM ready
 $(document).ready(() => {
   loadInitialUtubState();
+  loadInitialShareState();
   loadInitialPreferencesState();
   applyDefaultViewMode(getState().preferences.defaultView);
   applyDefaultDensity(getState().preferences.density);
@@ -133,6 +136,9 @@ $(document).ready(() => {
   initUTubSelectionIndicator();
   initCookieBanner();
   initMetricsClient();
+  // After the deck/left-panel/cross-search inits (it holds them inert) and
+  // initMetricsClient (it emits), before the tooltip sweep and the nudges.
+  initShareChooser();
   // Before initOnboardingNudges(): the nudge anchors are deliberately excluded
   // from the tooltip sweep, so ordering is not a correctness lever here — but
   // keeping nudge init last preserves the "nudges evaluate against fully

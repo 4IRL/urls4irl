@@ -504,6 +504,7 @@ export function maybeShowNextTip(): void {
 
   const suppressed =
     getOpenForm() !== null ||
+    Boolean(getState().pendingShare) ||
     getState().multiSelectMode ||
     getState().isCurrentUTubLocked ||
     isUTubSearchActive() ||

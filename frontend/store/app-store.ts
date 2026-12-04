@@ -1,4 +1,5 @@
 import type { MemberCandidate, MemberItem } from "../types/member.js";
+import type { SharePayload } from "../home/share-target/state.js";
 import type {
   DateFormatValue,
   DensityValue,
@@ -94,6 +95,8 @@ export interface AppState {
   preferences: UserPreferences;
   // Trash rows across both tabs (the badge on the Trash entry).
   trashCount: number;
+  // The link handed over by the Android share sheet, until the chooser exits.
+  pendingShare: SharePayload | null;
 }
 
 function createInitialState(): AppState {
@@ -142,6 +145,7 @@ function createInitialState(): AppState {
       tagDropOpensUrl: true,
     },
     trashCount: 0,
+    pendingShare: null,
   };
 }
 

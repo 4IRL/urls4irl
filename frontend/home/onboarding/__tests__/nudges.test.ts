@@ -792,6 +792,22 @@ describe("onboarding nudges — registry, eligibility, sequencing & init wiring"
     expect(tip.show).toHaveBeenCalledTimes(1);
   });
 
+  it("(share target) a pending share suppresses the tip, and clearing it lets it show", async () => {
+    const { initOnboardingNudges, maybeShowNextTip } =
+      await import("../nudges.js");
+    const { bootstrap } = await import("../../../lib/globals.js");
+    const anchor = document.querySelector("#utubBtnCreate") as HTMLElement;
+    const tip = bootstrap.Tooltip.getOrCreateInstance(anchor);
+
+    setState({ pendingShare: { url: "https://example.com", title: "" } });
+    initOnboardingNudges();
+    expect(tip.show).not.toHaveBeenCalled();
+
+    setState({ pendingShare: null });
+    maybeShowNextTip();
+    expect(tip.show).toHaveBeenCalledTimes(1);
+  });
+
   it("(Red 6) MOBILE_DECK_SWITCHED away from the active tip's anchor tears it down WITHOUT marking it seen", async () => {
     const { initOnboardingNudges } = await import("../nudges.js");
     const { bootstrap } = await import("../../../lib/globals.js");

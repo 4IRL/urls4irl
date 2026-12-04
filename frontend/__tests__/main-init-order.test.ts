@@ -30,6 +30,16 @@ vi.mock("../store/app-store.js", () => ({
   subscribe: vi.fn(),
 }));
 
+vi.mock("../lib/register-sw.js", () => ({
+  registerServiceWorker: track("registerServiceWorker"),
+}));
+vi.mock("../home/share-target/state.js", () => ({
+  loadInitialShareState: track("loadInitialShareState"),
+}));
+vi.mock("../home/share-target/chooser.js", () => ({
+  initShareChooser: track("initShareChooser"),
+}));
+
 vi.mock("../lib/initial-state.js", () => ({
   loadInitialUtubState: track("loadInitialUtubState"),
   loadInitialPreferencesState: track("loadInitialPreferencesState"),
@@ -197,6 +207,22 @@ describe("main.ts init order", () => {
     expect(visibilityIndex).toBeGreaterThanOrEqual(0);
     expect(callOrder.indexOf("initUTubRefreshOnFocus")).toBe(
       visibilityIndex + 1,
+    );
+  });
+
+  it("loads the share state after the UTub state", () => {
+    expect(callOrder.indexOf("loadInitialShareState")).toBe(
+      callOrder.indexOf("loadInitialUtubState") + 1,
+    );
+  });
+
+  it("runs initShareChooser after initMetricsClient and before initTooltips", () => {
+    const chooserIndex = callOrder.indexOf("initShareChooser");
+
+    expect(chooserIndex).toBe(callOrder.indexOf("initMetricsClient") + 1);
+    expect(chooserIndex).toBeLessThan(callOrder.indexOf("initTooltips"));
+    expect(chooserIndex).toBeLessThan(
+      callOrder.indexOf("initOnboardingNudges"),
     );
   });
 
