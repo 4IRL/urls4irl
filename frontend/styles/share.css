@@ -44,7 +44,7 @@
 .share-label {
     display: block;
     margin-bottom: var(--space-1);
-    color: var(--splashLabelGreen);
+    color: var(--deckSelectionGreen);
     font-size: var(--fs-sm);
     font-weight: var(--fw-bold);
 }
@@ -56,6 +56,7 @@
     gap: var(--space-2);
     padding: var(--space-3) var(--space-4);
     background: var(--cardBackgroundColor);
+    border: 1px solid var(--borderColor);
     border-radius: var(--radius-card);
 }
 
@@ -73,7 +74,7 @@
 
 .share-note {
     margin: 0;
-    color: var(--navbarText);
+    color: var(--cardURLTextColor);
     font-size: var(--fs-sm);
 }
 
@@ -88,10 +89,10 @@
     width: 100%;
     min-height: 2.25rem;
     padding: var(--space-2) var(--space-3);
-    background: var(--searchInputBackgroundColor);
+    background: var(--pageBackgroundColor);
     border: 1px solid var(--borderColor);
     border-radius: var(--radius-md);
-    color: var(--UTubDescriptionColor);
+    color: var(--textPrimary);
     font-size: var(--fs-md);
 }
 
@@ -204,7 +205,7 @@
 .shareShowMore,
 .shareDone,
 .shareOpen {
-    border: 1px solid var(--navbarText);
+    border: 1px solid var(--grayBadgeSelection);
     background: transparent;
     color: var(--UTubDescriptionColor);
 }
