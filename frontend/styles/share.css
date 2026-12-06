@@ -96,6 +96,37 @@
     font-size: var(--fs-md);
 }
 
+/* Search field: leading icon (same funnel glyph as the home UTub filter) inside
+   the box; theme-aware token colors for icon and placeholder. */
+.share-search-wrap {
+    position: relative;
+}
+
+.share-search-icon {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--cardURLTextColor);
+    pointer-events: none;
+    z-index: 1;
+}
+
+.share-search-wrap .share-input {
+    padding-left: 32px;
+}
+
+.share-search-wrap .share-input::placeholder {
+    color: var(--cardURLTextColor);
+    opacity: 1;
+}
+
+/* Hide the native search cancel control, as the home filters do. */
+.share-search-wrap .share-input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
 .share-utub-list {
     display: flex;
     flex-direction: column;

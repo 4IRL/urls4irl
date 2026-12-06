@@ -292,6 +292,29 @@ def test_share_page_duplicate_shows_open_link_that_clears_stash(
     expect(link).to_be_visible()
     expect(page.locator(SPL.FORM_NOTE)).to_be_focused()
     expect(link).to_have_attribute("href", f"/home?UTubID={utub_id}")
+
+    # The stash clear (POST /share/done) is fire-and-forget and races the /home
+    # request the link navigates to: sessions are server-side read-modify-write,
+    # so a /home that read the session before the clear landed writes the stash
+    # back and it never clears. Hold the /home request until the clear responded.
+    clear_responded: list[bool] = []
+    page.on(
+        "response",
+        lambda response: (
+            clear_responded.append(True)
+            if response.url.endswith("/share/done")
+            else None
+        ),
+    )
+
+    def _hold_home_until_cleared(route) -> None:
+        for _ in range(100):
+            if clear_responded:
+                break
+            page.wait_for_timeout(50)
+        route.continue_()
+
+    page.route("**/home?UTubID=*", _hold_home_until_cleared)
     link.click()
     expect(page).to_have_url(re.compile(rf"/home\?UTubID={utub_id}"))
 

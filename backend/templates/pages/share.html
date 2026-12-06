@@ -25,7 +25,13 @@
     {% else %}
     <div id="SharePicker" class="share-picker">
       <label class="share-label" for="ShareSearch">Search UTubs</label>
-      <input id="ShareSearch" class="share-input" type="search" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="share-search-wrap">
+        <svg class="share-search-icon" xmlns="http://www.w3.org/2000/svg" fill="currentColor"
+             height="14" width="14" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M1.5 1.5A.5.5 0 0 1 2 1h12a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-.128.334L10 8.692V13.5a.5.5 0 0 1-.342.474l-3 1A.5.5 0 0 1 6 14.5V8.692L1.628 3.834A.5.5 0 0 1 1.5 3.5z" />
+        </svg>
+        <input id="ShareSearch" class="share-input" type="search" placeholder="{{ CONSTANTS.STRINGS.UTUB_SEARCH_PLACEHOLDER }}" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
       <div id="ShareUtubList" class="share-utub-list" role="radiogroup" aria-label="Choose a UTub"></div>
       <p id="ShareNoMatches" class="share-note" hidden>No UTubs match</p>
       <button id="ShareShowMore" class="shareShowMore" type="button" hidden>Show more</button>
