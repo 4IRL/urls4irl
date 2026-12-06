@@ -219,6 +219,77 @@
     outline-offset: 2px;
 }
 
+.share-field-error {
+    margin: 0;
+    color: red;
+    font-size: var(--fs-sm);
+}
+
+.share-input[aria-invalid="true"] {
+    border-color: red;
+}
+
+.share-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.share-saved {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.share-saved ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.shareChip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    background: var(--cardBackgroundColor);
+    border: 1px solid var(--borderColor);
+    border-radius: var(--radius-md);
+    font-size: var(--fs-sm);
+}
+
+.shareChipRemove {
+    min-width: 1.75rem;
+    min-height: 1.75rem;
+    background: transparent;
+    border: 0;
+    color: inherit;
+}
+
+.shareChipRemove:focus-visible,
+.share-form-note a:focus-visible,
+.share-form-note button:focus-visible {
+    outline: 2px solid var(--deckSelectionGreen);
+    outline-offset: 2px;
+}
+
+.sharePinned {
+    margin-left: var(--space-2);
+    font-size: var(--fs-xs);
+}
+
+.shareSentinel {
+    height: 1px;
+}
+
+.share-save[aria-busy="true"] {
+    cursor: progress;
+}
+
+.share-input[readonly] {
+    opacity: 0.7;
+}
+
 @media (any-pointer: coarse) {
     .shareRow {
         min-height: 2.75rem;

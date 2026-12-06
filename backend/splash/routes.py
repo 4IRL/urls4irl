@@ -160,6 +160,7 @@ def splash_page() -> WerkzeugResponse | str:
         if share_next
         else (invite_target.hint if invite_target else None),
         share_link_waiting=share_next,
+        share_add_path=share_add_path() if share_next else None,
     )
 
 

@@ -36,19 +36,50 @@ export function ajaxCall(
   data: Record<string, unknown> | unknown[] | null | undefined,
   timeout: number = 1000,
 ): JQuery.jqXHR {
+  return $.ajax({
+    type: type,
+    url: url,
+    ...jsonBodyOptions(data),
+    timeout: timeout,
+  });
+}
+
+function jsonBodyOptions(
+  data: Record<string, unknown> | unknown[] | null | undefined,
+): { data?: string; contentType?: string } {
   const isJsonBody =
     data !== null &&
     typeof data === "object" &&
     !Array.isArray(data) &&
     Object.keys(data).length > 0;
+  return isJsonBody
+    ? { data: JSON.stringify(data), contentType: "application/json" }
+    : {};
+}
 
+/**
+ * Same request as `ajaxCall` plus per-request headers. Used only by callers that
+ * must send a custom header (the share screen's save call).
+ */
+export function ajaxCallWithHeaders({
+  type,
+  url,
+  data,
+  headers,
+  timeout = 1000,
+}: {
+  type: string;
+  url: string;
+  data: Record<string, unknown> | unknown[] | null | undefined;
+  headers: Record<string, string>;
+  timeout?: number;
+}): JQuery.jqXHR {
   return $.ajax({
-    type: type,
-    url: url,
-    ...(isJsonBody
-      ? { data: JSON.stringify(data), contentType: "application/json" }
-      : {}),
-    timeout: timeout,
+    type,
+    url,
+    ...jsonBodyOptions(data),
+    headers,
+    timeout,
   });
 }
 

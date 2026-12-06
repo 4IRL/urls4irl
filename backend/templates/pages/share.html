@@ -28,19 +28,30 @@
       <input id="ShareSearch" class="share-input" type="search" autocomplete="off" autocapitalize="off" spellcheck="false">
       <div id="ShareUtubList" class="share-utub-list" role="radiogroup" aria-label="Choose a UTub"></div>
       <p id="ShareNoMatches" class="share-note" hidden>No UTubs match</p>
+      <button id="ShareShowMore" class="shareShowMore" type="button" hidden>Show more</button>
     </div>
     <script id="share-utubs-data" type="application/json">{{ share_utubs | tojson }}</script>
 
+    <div id="ShareFormNote" class="share-form-note" tabindex="-1" hidden></div>
     <form id="ShareForm" class="share-form" novalidate hidden>
       <label class="share-label" for="ShareTitle">Title</label>
       <input id="ShareTitle" class="share-input" type="text" name="urlTitle" value="{{ share_title_prefill }}" maxlength="{{ CONSTANTS.URLS.MAX_URL_TITLE_LENGTH }}" autocomplete="off">
       <label class="share-label" for="ShareTags">Tags (optional)</label>
       <div id="ShareTagChips" class="share-tag-chips"></div>
       <input id="ShareTags" class="share-input" type="text" maxlength="{{ CONSTANTS.TAGS.MAX_TAG_LENGTH }}" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <div id="ShareFormNote" class="share-form-note" tabindex="-1" hidden></div>
       <button id="ShareSave" class="share-save" type="submit" aria-disabled="true">Choose a UTub</button>
     </form>
     {% endif %}
+
+    <section id="ShareSaved" class="share-saved" hidden>
+      <p id="ShareSavedLost" class="share-note" hidden></p>
+      <ul id="ShareSavedTags" class="share-tag-chips"></ul>
+      <div class="share-actions">
+        <a id="ShareOpen" class="shareOpen" href="/home">Open in URLS4IRL</a>
+        <button id="ShareDone" class="shareDone" type="button">Done</button>
+      </div>
+      <p id="ShareCloseHint" class="share-note" hidden></p>
+    </section>
 
     <section id="ShareExpired" class="share-message-card" hidden>
       <h2 id="ShareExpiredHeading" tabindex="-1">You were signed out. Log in again</h2>

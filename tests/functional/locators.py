@@ -1043,6 +1043,13 @@ class SharePageLocators(GenericPageLocator):
     EXPIRED = "#ShareExpired"
     EXPIRED_HEADING = "#ShareExpiredHeading"
     EXPIRED_LOGIN = "#ShareExpiredLogin"
+    UTUB_ROW = "#ShareUtubList [role='radio']"
+    SAVED = "#ShareSaved"
+    DONE = "#ShareDone"
+    OPEN = "#ShareOpen"
+    CLOSE_HINT = "#ShareCloseHint"
+    SHOW_MORE = "#ShareShowMore"
+    NO_MATCHES = "#ShareNoMatches"
 
 
 class InvitePageLocators(GenericPageLocator):

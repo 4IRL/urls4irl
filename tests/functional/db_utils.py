@@ -915,6 +915,24 @@ def create_utubs_owned_by(app: Flask, user_id: int, names: list[str]) -> dict[st
     return created
 
 
+def create_many_utubs_for_share_picker(
+    app: Flask, user_id: int, total: int, pinned_count: int, locked_count: int
+) -> dict[str, list[int]]:
+    """Create ``total`` UTubs owned by ``user_id`` (named ``ShareUtub NN``, more
+    than one picker chunk when ``total`` > 20), pin the last ``pinned_count`` and
+    lock the first ``locked_count``. Returns the created ids as
+    ``{"all": [...], "pinned": [...], "locked": [...]}``."""
+    names = [f"ShareUtub {index:02d}" for index in range(total)]
+    created = create_utubs_owned_by(app, user_id, names)
+    all_ids = [created[name] for name in names]
+    pinned_ids = all_ids[total - pinned_count :] if pinned_count else []
+    locked_ids = all_ids[:locked_count]
+    pin_utubs_for_user(app, user_id, pinned_ids)
+    for utub_id in locked_ids:
+        set_utub_locked_state(app, utub_id, True)
+    return {"all": all_ids, "pinned": pinned_ids, "locked": locked_ids}
+
+
 def count_live_urls_and_members(app: Flask, utub_id: int) -> tuple[int, int]:
     """``(non-trashed URL count, member count)`` of a UTub, as a row shows them."""
     with app.app_context():

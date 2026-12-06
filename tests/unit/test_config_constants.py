@@ -26,7 +26,10 @@ from backend.utils.strings import url_strs, utub_strs
 from backend.utils.strings.admin_metrics_strs import ADMIN_METRICS_STRINGS
 from backend.utils.strings.config_strs import CONFIG_ENVS
 from backend.utils.strings.json_strs import NOT_AUTHORIZED
-from backend.utils.strings.share_target_strs import SHARE_TARGET_STRS
+from backend.utils.strings.share_target_strs import (
+    SHARE_TARGET_CLIENT_STRINGS,
+    SHARE_TARGET_STRS,
+)
 from backend.utils.strings.trash_strs import TRASH_UI
 from backend.utubs.constants import MAX_PINNED_UTUBS
 from tests.utils_for_test import create_secondary_app
@@ -564,6 +567,8 @@ def test_generate_strings_js_includes_share_target_strings():
         assert key in strings, f"generate_strings_js() is missing {key}"
         assert strings[key] == value
     assert "SHARE_TARGET_NO_LINK_NOTICE" not in strings
+    for key, value in SHARE_TARGET_CLIENT_STRINGS.items():
+        assert strings[key] == value
 
 
 def test_generate_strings_js_includes_delete_undo_strings():
