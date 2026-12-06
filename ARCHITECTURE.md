@@ -95,7 +95,7 @@ TypeScript ES6 modules in `frontend/` built by Vite. jQuery (3.7.1) and Bootstra
 - **config.ts** — Loads app config (routes, constants, strings) from DOM-injected JSON; typed `AppConfig` with route functions
 - **constants.ts** — Keyboard keys, form methods (CREATE/UPDATE), input types, tablet breakpoint (992px), icon sizes (ICON_SIZE_SM=20, ICON_SIZE_LG=30)
 - **cookie-banner.ts** — Cookie consent banner, dismisses on interactive click or Enter
-- **csrf.ts** — CSRF token in AJAX headers + global 429 handler via `ajaxPrefilter`
+- **csrf.ts** — CSRF token in AJAX headers + global 429 handler via `ajaxPrefilter`; `setupCSRF({ replacePageOn429: false })` opts out of the page replacement (used by the share page so a 429 never discards the user's input)
 - **globals.ts** — Re-exports `$` and `bootstrap` from `window`; `getInputValue()` helper
 - **initial-state.ts** — Loads initial UTub list from DOM script element into app store
 - **jquery-plugins.ts** — Custom jQuery plugins: `offAndOn`, `onExact`, `offAndOnExact`, `removeClassStartingWith`, `showClassNormal/Flex`, `hideClass`, `enableTab/disableTab`
