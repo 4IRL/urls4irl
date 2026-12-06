@@ -565,14 +565,3 @@ button {
         transition: none;
     }
 }
-
-/* Dismissible "That share didn't include a link." notice: the close button is a
-   44px touch target (Bootstrap's .btn-close is 1em by default). */
-#ShareNoLinkNotice .shareNoticeDismiss {
-    box-sizing: content-box;
-    width: 1em;
-    height: 1em;
-    padding: 14px;
-    top: 0;
-    right: 0;
-}

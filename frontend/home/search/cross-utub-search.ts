@@ -44,7 +44,6 @@ import {
   removeSearchHistoryEntry,
 } from "./search-history.js";
 
-import { isShareChoosing } from "../share-target/state.js";
 import type { SuccessResponse } from "../../types/api-helpers.d.ts";
 import type { MatchedField } from "../../types/search.js";
 import type { SearchHistoryEntry } from "./search-history.js";
@@ -366,8 +365,6 @@ function setTriggerToCloseState(): void {
 
 export function enterCrossUtubSearchMode(): void {
   if (_searchModeActive) return;
-  // Search mode hides the LHS, which holds the share chooser.
-  if (isShareChoosing()) return;
   _searchModeActive = true;
 
   recordUIEvent({

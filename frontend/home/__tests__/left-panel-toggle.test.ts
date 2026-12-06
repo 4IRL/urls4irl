@@ -294,33 +294,4 @@ describe("Left Panel Toggle", () => {
       expect(received).toEqual([true]);
     });
   });
-
-  describe("while the share chooser is choosing", () => {
-    afterEach(() => {
-      document.body.classList.remove("shareChoosing");
-    });
-
-    it("setUserCollapsedLHS changes no state and emits no metric", async () => {
-      const { emit } = await import("../../lib/metrics-client.js");
-      document.body.classList.add("shareChoosing");
-
-      $("#lhsToggleSeam").trigger("click");
-
-      expect($("#mainPanel").hasClass("lhs-collapsed")).toBe(false);
-      expect($("#lhsToggleSeam").attr("aria-expanded")).toBe("true");
-      expect(emit).not.toHaveBeenCalled();
-    });
-
-    it("collapses again once choosing ends", async () => {
-      const { emit } = await import("../../lib/metrics-client.js");
-      document.body.classList.add("shareChoosing");
-      $("#lhsToggleSeam").trigger("click");
-      document.body.classList.remove("shareChoosing");
-
-      $("#lhsToggleSeam").trigger("click");
-
-      expect($("#mainPanel").hasClass("lhs-collapsed")).toBe(true);
-      expect(emit).toHaveBeenCalledTimes(1);
-    });
-  });
 });

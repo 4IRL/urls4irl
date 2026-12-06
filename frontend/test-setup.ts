@@ -233,16 +233,10 @@ const appConfig = {
     UTUB_ROW_MEMBER_SINGULAR: "member",
     UTUB_ROW_MEMBER_PLURAL: "members",
     UTUB_PINNED_ROW_LABEL: "Pinned",
-    SHARE_TARGET_ANNOUNCE: "Add shared link. Choose a UTub to add it to.",
-    SHARE_TARGET_CONFIRM_ADD_TO: "Add to ",
-    SHARE_TARGET_CONFIRM_PICK: "Choose a UTub",
-    SHARE_TARGET_CONFIRM_BLOCKED: "Finish or cancel the open form first.",
-    SHARE_TARGET_INERT_REASON: "Finish or cancel adding the shared link first.",
     SHARE_TARGET_NO_UTUBS:
       "Create a UTub first, then you can add this link to it.",
     SHARE_TARGET_ALL_LOCKED:
       "All your UTubs are locked. Unlock one, or create a new UTub, to add this link.",
-    SHARE_TARGET_CONFIRM_HINT: "Press Enter again to add.",
     SHARE_TARGET_LOCKED_NOTICE:
       "That UTub is locked, so the shared link wasn't added.",
     ADMIN_ACTION_REASON_LABEL: "Reason",

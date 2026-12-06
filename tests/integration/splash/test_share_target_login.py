@@ -1,9 +1,8 @@
 """A share made while signed out survives password, OAuth and email-validation logins.
 
 ``/share`` stashes the link in the server session and redirects an anonymous visitor to
-the splash page with no ``next``. Every login path must leave that stash alone so the
-first bare ``/home`` after login renders it, without widening the login ``next``
-allowlist.
+the splash page. Every login path must leave that stash alone so it is still there for
+``/share/add``; bare ``/home`` neither renders nor consumes it.
 """
 
 from __future__ import annotations
@@ -26,10 +25,6 @@ from backend.share_target.constants import (
 )
 from backend.utils.all_routes import OAUTH_ROUTES, ROUTES
 from backend.utils.strings.splash_form_strs import LOGIN_FORM, REGISTER_FORM
-from tests.integration.share_target_helpers import (
-    has_share_banner,
-    parse_share_data,
-)
 from tests.integration.short_links.short_link_helpers import NON_XHR_HEADERS
 from tests.integration.splash import test_oauth_github as github_module
 from tests.integration.splash import test_oauth_google as google_module
@@ -78,9 +73,23 @@ def _home_page(client: FlaskClient) -> str:
     return response.get_data(as_text=True)
 
 
-def _assert_payload_rendered(page: str) -> None:
-    assert parse_share_data(page) == {"url": LINK, "title": TITLE}
-    assert has_share_banner(page)
+def _assert_no_share_markup(page: str) -> None:
+    for marker in (
+        'id="share-data"',
+        'id="ShareTargetBanner"',
+        'id="ShareNoLinkNotice"',
+        'id="shareTargetAnnouncement"',
+    ):
+        assert marker not in page
+    assert LINK not in page
+
+
+def _assert_home_leaves_stash(client: FlaskClient, page: str) -> None:
+    """Bare /home no longer renders or consumes the share; /share/add owns it."""
+    _assert_no_share_markup(page)
+    stash = _stash(client)
+    assert stash is not None
+    assert stash["url"] == LINK
 
 
 # --------------------------------------------------------------------------- #
@@ -115,12 +124,8 @@ def test_share_survives_password_login(
     assert login_response.json["redirectUrl"] == home_url
     assert _stash(client) is not None
 
-    first = _home_page(client)
-    second = _home_page(client)
-
-    _assert_payload_rendered(first)
-    assert parse_share_data(second) is None
-    assert not has_share_banner(second)
+    _assert_home_leaves_stash(client, _home_page(client))
+    _assert_home_leaves_stash(client, _home_page(client))
 
 
 # --------------------------------------------------------------------------- #
@@ -166,7 +171,7 @@ def test_share_survives_google_login(
     assert callback.status_code == 302
     assert callback.headers["Location"] == url_for(ROUTES.UTUBS.HOME)
     assert _stash(client) is not None
-    _assert_payload_rendered(_home_page(client))
+    _assert_home_leaves_stash(client, _home_page(client))
 
 
 @mock.patch(github_module._AUTHORIZE_ACCESS_TOKEN_TARGET)
@@ -212,7 +217,7 @@ def test_share_survives_github_login(
     assert callback.status_code == 302
     assert callback.headers["Location"] == url_for(ROUTES.UTUBS.HOME)
     assert _stash(client) is not None
-    _assert_payload_rendered(_home_page(client))
+    _assert_home_leaves_stash(client, _home_page(client))
 
 
 # --------------------------------------------------------------------------- #
@@ -294,7 +299,7 @@ def test_share_survives_email_validation_link(
     assert len(response.history) == 1
     assert response.history[0].location == url_for(ROUTES.UTUBS.HOME)
     assert response.status_code == 200
-    _assert_payload_rendered(response.get_data(as_text=True))
+    _assert_home_leaves_stash(client, response.get_data(as_text=True))
 
 
 def test_expired_share_is_not_rendered_after_email_validation(
@@ -314,6 +319,4 @@ def test_expired_share_is_not_rendered_after_email_validation(
     response = _validate(client, _stored_validation_token(app, identity))
 
     assert response.status_code == 200
-    page = response.get_data(as_text=True)
-    assert parse_share_data(page) is None
-    assert not has_share_banner(page)
+    _assert_no_share_markup(response.get_data(as_text=True))

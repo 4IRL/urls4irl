@@ -44,7 +44,6 @@ import { markUTubOpened, scrollActiveUTubIntoViewIfHidden } from "./sort.js";
 import { isMobile, replaceMobilePanelHistoryState } from "../mobile.js";
 import { SEARCH_ACTIVE } from "../../types/metrics-dim-values.js";
 import { debug } from "../../lib/debug.js";
-import { isShareChoosing } from "../share-target/state.js";
 
 const log = debug("utubs");
 
@@ -585,14 +584,12 @@ export function createUTubSelector({
     })
     // Bind display state change function on click
     .onExact("click.selectUTub", function () {
-      if (isShareChoosing()) return;
       selectUTub(utubID, utubSelector);
     })
     .offAndOnExact("focus.selectUTub", function () {
       utubSelector.on(
         "keyup.selectUTub",
         function (event: JQuery.TriggeredEvent) {
-          if (isShareChoosing()) return;
           if (event.key === KEYS.ENTER) selectUTub(utubID, utubSelector);
         },
       );
@@ -618,14 +615,12 @@ export function setUTubSelectorEventListeners(utub: HTMLElement): void {
   utubSelector
     // Bind display state change function on click
     .onExact("click.selectUTub", function () {
-      if (isShareChoosing()) return;
       selectUTub(utubID, utubSelector);
     })
     .offAndOnExact("focus.selectUTub", function () {
       utubSelector.on(
         "keyup.selectUTub",
         function (event: JQuery.TriggeredEvent) {
-          if (isShareChoosing()) return;
           if (event.key === KEYS.ENTER) selectUTub(utubID, utubSelector);
         },
       );
@@ -678,8 +673,6 @@ export function makeUTubRoleIcon({
 
 export function makeUTubSelectableAgainIfMobile(utub: JQuery): void {
   $(utub).offAndOnExact("click.selectUTubMobile", function () {
-    // Stays bound so the re-tap works once the share chooser exits.
-    if (isShareChoosing()) return;
     recordUIEvent({
       event: UI_EVENTS.UI_UTUB_SELECT,
       search_active: isUTubSearchActive()

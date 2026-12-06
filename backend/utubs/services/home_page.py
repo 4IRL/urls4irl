@@ -8,7 +8,6 @@ from backend.app_logger import warning_log
 from backend.models.utub_members import Utub_Members
 from backend.models.utubs import Utubs
 from backend.schemas.users import UtubSummaryListSchema
-from backend.share_target.services import pop_pending_share
 from backend.splash.services.change_email import EMAIL_CHANGE_STATUS_QUERY_PARAM
 from backend.utils.strings.config_strs import CONFIG_ENVS
 from backend.utils.strings.model_strs import MODELS
@@ -42,17 +41,7 @@ RECOGNIZED_HOME_QUERY_PARAMS = frozenset(
 def render_home_page(
     email_change_banner: dict[str, str] | None = None,
     preferences_context: dict[str, Any] | None = None,
-    consume_share: bool = False,
 ) -> str:
-    """Render /home. Only the bare /home passes ``consume_share=True`` (fail closed)."""
-    pending_share = pop_pending_share() if consume_share else None
-    share_payload = (
-        {"url": pending_share.url, "title": pending_share.title}
-        if pending_share is not None and pending_share.kind == "link"
-        else None
-    )
-    share_notice = pending_share is not None and pending_share.kind == "no_link"
-
     rows = load_summary_memberships_and_counts(current_user.id)
     summary = UtubSummaryListSchema.from_user(
         memberships=rows.memberships,
@@ -68,8 +57,6 @@ def render_home_page(
         is_prod_or_testing=current_app.config.get(CONFIG_ENVS.TESTING_OR_PROD, True),
         email_change_banner=email_change_banner,
         preferences_context=preferences_context,
-        share_payload=share_payload,
-        share_notice=share_notice,
     )
 
 

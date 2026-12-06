@@ -18,20 +18,8 @@ from tests.functional.playwright_assert_utils import assert_panel_visibility_mob
 from tests.functional.playwright_login_utils import (
     login_user_and_select_utub_by_utubid_mobile,
 )
-from tests.functional.playwright_utils import (
-    Decks,
-    get_url_row_by_id,
-    login_user_to_home_page,
-)
+from tests.functional.playwright_utils import Decks, get_url_row_by_id
 from tests.functional.urls_ui.playwright_utils import create_url
-from tests.functional.urls_ui.share_target_utils import (
-    expect_form_prefilled,
-    open_share,
-    record_utub_fetches,
-    user_utub_ids,
-    utub_row,
-)
-from tests.functional.utubs_ui.playwright_utils import create_utub
 
 pytestmark = [pytest.mark.urls_ui, pytest.mark.mobile_ui]
 
@@ -90,106 +78,3 @@ def test_mobile_readd_trashed_url_shows_restored_banner(
     assert box is not None
     assert box["x"] >= 0
     assert box["x"] + box["width"] <= viewport["width"]
-
-
-def _mobile_login_and_share(*, app: Flask, page: Page) -> list[int]:
-    login_user_to_home_page(app=app, page=page, user_id=USER_ID_FOR_TEST)
-    open_share(page=page)
-    return user_utub_ids(app=app, user_id=USER_ID_FOR_TEST)
-
-
-def _expect_nav_buttons_present(*, page: Page) -> None:
-    """The mobile deck-nav buttons live in the collapsed navbar menu, so
-    'present' means not marked `hidden` (the UTub-list state)."""
-    for nav_button in (
-        HPL.MOBILE_NAV_MEMBERS,
-        HPL.MOBILE_NAV_TAGS,
-        HPL.MOBILE_NAV_URLS,
-    ):
-        expect(page.locator(nav_button)).not_to_have_class(
-            re.compile(r"(^|\s)hidden(\s|$)")
-        )
-
-
-def _mobile_create_utub_while_choosing(*, page: Page) -> int:
-    create_utub(page=page, utub_name="Mobile Share Target", utub_description="")
-    page.locator(HPL.BUTTON_UTUB_SUBMIT_CREATE).click()
-    picked = page.locator(HPL.SHARE_PICKED_UTUB)
-    expect(picked).to_have_count(1)
-    expect(picked).to_have_class(re.compile(r"(^|\s)active(\s|$)"))
-    return int(picked.get_attribute("utubid") or "0")
-
-
-def test_mobile_share_confirm_moves_to_url_panel_with_form_prefilled(
-    page_mobile_portrait: Page, create_test_utubmembers, provide_app: Flask
-):
-    """
-    GIVEN a shared link and the chooser on the mobile UTub panel
-    WHEN the user picks a UTub and confirms
-    THEN the URL panel shows with the add-URL form prefilled
-    """
-    page = page_mobile_portrait
-    utub_ids = _mobile_login_and_share(app=provide_app, page=page)
-    assert_panel_visibility_mobile(page=page, visible_deck=Decks.UTUBS)
-    expect(page.locator(HPL.SHARE_BANNER)).to_be_visible()
-
-    utub_row(page=page, utub_id=utub_ids[0]).click()
-    page.locator(HPL.SHARE_CONFIRM).click()
-
-    assert_panel_visibility_mobile(page=page, visible_deck=Decks.URLS)
-    expect_form_prefilled(page=page)
-    expect(page.locator(HPL.SELECTOR_SELECTED_UTUB)).to_have_attribute(
-        "utubid", str(utub_ids[0])
-    )
-
-
-def test_mobile_share_create_utub_then_confirm_uses_active_branch(
-    page_mobile_portrait: Page, create_test_utubmembers, provide_app: Flask
-):
-    """
-    GIVEN the user created a UTub from the mobile chooser
-    WHEN the UTub list panel is shown again and they confirm
-    THEN the nav buttons were present, the URL panel shows with the form
-        prefilled, and no second UTub fetch fired
-    """
-    page = page_mobile_portrait
-    _mobile_login_and_share(app=provide_app, page=page)
-    new_id = _mobile_create_utub_while_choosing(page=page)
-
-    assert_panel_visibility_mobile(page=page, visible_deck=Decks.UTUBS)
-    _expect_nav_buttons_present(page=page)
-
-    page.wait_for_load_state("networkidle")
-    fetched = record_utub_fetches(page=page)
-    page.locator(HPL.SHARE_CONFIRM).click()
-
-    assert_panel_visibility_mobile(page=page, visible_deck=Decks.URLS)
-    expect_form_prefilled(page=page)
-    expect(page.locator(HPL.SELECTOR_SELECTED_UTUB)).to_have_attribute(
-        "utubid", str(new_id)
-    )
-    assert fetched == []
-
-
-def test_mobile_share_cancel_after_create_keeps_nav_and_active_row_tappable(
-    page_mobile_portrait: Page, create_test_utubmembers, provide_app: Flask
-):
-    """
-    GIVEN the user created a UTub from the mobile chooser
-    WHEN they cancel the chooser
-    THEN the nav buttons stay visible and tapping the active row opens its URLs
-    """
-    page = page_mobile_portrait
-    _mobile_login_and_share(app=provide_app, page=page)
-    new_id = _mobile_create_utub_while_choosing(page=page)
-
-    page.locator(HPL.SHARE_CANCEL).click()
-
-    expect(page.locator(HPL.SHARE_BANNER)).to_be_hidden()
-    _expect_nav_buttons_present(page=page)
-    expect(page.locator(HPL.SHARE_CHOOSING_BODY)).to_have_count(0)
-    utub_row(page=page, utub_id=new_id).click()
-    assert_panel_visibility_mobile(page=page, visible_deck=Decks.URLS)
-    expect(page.locator(HPL.SELECTOR_SELECTED_UTUB)).to_have_attribute(
-        "utubid", str(new_id)
-    )

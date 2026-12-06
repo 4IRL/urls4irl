@@ -11,7 +11,6 @@ import { createUTubHideInput } from "./utubs/create.js";
 import { createMemberHideInput } from "./members/create.js";
 import { createUTubTagHideInput } from "./tags/create.js";
 import { maybeShowNextTip } from "./onboarding/nudges.js";
-import { isShareChoosing } from "./share-target/state.js";
 import { getState } from "../store/app-store.js";
 import { effectiveTagDisplaySettings } from "./tags/display-settings.js";
 import { collapsedTagFilterAnnouncement } from "./tags/utils.js";
@@ -337,8 +336,6 @@ function setupUTubHeaderForMaximizeMinimize() {
 
   headerAndCaret.offAndOn("click.collapsibleUTubDeck", () => {
     if (isMobile()) return;
-    // The share chooser banner lives inside this deck: collapsing would hide it.
-    if (isShareChoosing()) return;
     const caret = $(`${UTUB_DECK_HEADER_SELECTOR} .title-caret`);
     const willExpand = caret.hasClass("closed");
     // The 2-collapsed cap would re-expand this deck the moment it collapsed

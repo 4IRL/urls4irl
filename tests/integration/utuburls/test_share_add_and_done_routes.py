@@ -325,3 +325,30 @@ def test_share_done_records_api_hit_and_no_domain_event(
     assert (
         count_counter_keys(provide_metrics_redis, EventName.SHARE_TARGET_RECEIVED) == 0
     )
+
+
+@pytest.mark.parametrize("stash_kind", ["link", "no_link"])
+def test_bare_home_renders_no_share_markup_and_leaves_stash(
+    every_user_makes_a_unique_utub, app: Flask, stash_kind: str
+) -> None:
+    """
+    GIVEN a signed-in user with a pending share stash in the session
+    WHEN they load bare /home
+    THEN no share markup renders and the stash is untouched (still peekable)
+    """
+    with logged_in_as(app, CREATOR_ID) as (client, _):
+        stash = _put_stash(client, kind=stash_kind)
+        response = client.get(_url(app, ROUTES.UTUBS.HOME))
+        after = _session_snapshot(client)
+
+    assert response.status_code == 200
+    page = response.get_data(as_text=True)
+    for marker in (
+        "ShareNoLinkNotice",
+        "shareTargetAnnouncement",
+        "share-data",
+        "ShareTargetBanner",
+    ):
+        assert marker not in page
+    assert LINK not in page
+    assert after.get(SHARE_TARGET_SESSION_KEY) == stash

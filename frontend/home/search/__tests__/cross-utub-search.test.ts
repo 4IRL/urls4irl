@@ -132,7 +132,6 @@ describe("cross-utub-search — mode mechanics", () => {
 
   afterEach(() => {
     document.body.innerHTML = "";
-    document.body.classList.remove("shareChoosing");
     vi.useRealTimers();
   });
 
@@ -150,34 +149,6 @@ describe("cross-utub-search — mode mechanics", () => {
     const mode = $("#crossUtubSearchMode");
     expect(mode.hasClass("cross-search-visible")).toBe(true);
     expect(mode.hasClass("cross-search-hidden")).toBe(false);
-    expect(emit).toHaveBeenCalledWith({
-      event: UI_EVENTS.UI_CROSS_UTUB_SEARCH_OPEN,
-      target: CROSS_UTUB_SEARCH_OPEN_TARGET.CROSS_UTUB,
-    });
-  });
-
-  it("enterCrossUtubSearchMode is blocked while the share chooser is choosing", async () => {
-    const { emit } = await import("../../../lib/metrics-client.js");
-    const { enterCrossUtubSearchMode } =
-      await import("../cross-utub-search.js");
-    document.body.classList.add("shareChoosing");
-
-    enterCrossUtubSearchMode();
-
-    expect($("#crossUtubSearchMode").hasClass("cross-search-visible")).toBe(
-      false,
-    );
-    expect(emit).not.toHaveBeenCalledWith(
-      expect.objectContaining({
-        event: UI_EVENTS.UI_CROSS_UTUB_SEARCH_OPEN,
-      }),
-    );
-
-    document.body.classList.remove("shareChoosing");
-    enterCrossUtubSearchMode();
-    expect($("#crossUtubSearchMode").hasClass("cross-search-visible")).toBe(
-      true,
-    );
     expect(emit).toHaveBeenCalledWith({
       event: UI_EVENTS.UI_CROSS_UTUB_SEARCH_OPEN,
       target: CROSS_UTUB_SEARCH_OPEN_TARGET.CROSS_UTUB,

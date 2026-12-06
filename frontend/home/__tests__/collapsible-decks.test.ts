@@ -162,29 +162,6 @@ describe("Collapsible Decks", () => {
     });
   });
 
-  describe("UTub deck header while the share chooser is choosing", () => {
-    afterEach(() => {
-      document.body.classList.remove("shareChoosing");
-    });
-
-    it("a click does not collapse the deck", () => {
-      document.body.classList.add("shareChoosing");
-      $("#UTubDeckHeaderAndCaret").trigger("click");
-      expect($(".deck#UTubDeck").hasClass("collapsed")).toBe(false);
-      expect($("#UTubDeckHeaderAndCaret .title-caret").hasClass("closed")).toBe(
-        false,
-      );
-    });
-
-    it("collapses again once choosing ends", () => {
-      document.body.classList.add("shareChoosing");
-      $("#UTubDeckHeaderAndCaret").trigger("click");
-      document.body.classList.remove("shareChoosing");
-      $("#UTubDeckHeaderAndCaret").trigger("click");
-      expect($(".deck#UTubDeck").hasClass("collapsed")).toBe(true);
-    });
-  });
-
   describe("single deck collapse and expand", () => {
     it("clicking #UTubDeckHeaderAndCaret collapses the UTub deck and closes caret", () => {
       $("#UTubDeckHeaderAndCaret").trigger("click");

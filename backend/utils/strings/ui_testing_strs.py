@@ -175,12 +175,10 @@ class UI_TEST_STRINGS:
     GITHUB_OAUTH_REGISTER_BUTTON_TEXT = GITHUB_OAUTH_REGISTER_BUTTON_TEXT
     CONFIRM_EMAIL_TITLE = CONFIRM_EMAIL_TITLE
 
-    # Share target: the dismissible no-link notice rendered on /home
+    # Share target strings kept for the /share/add screen
     SHARE_TARGET_NO_LINK_NOTICE = SHARE_TARGET_STRS.NO_LINK_NOTICE
     SHARE_TARGET_NO_UTUBS = SHARE_TARGET_STRS.NO_UTUBS
     SHARE_TARGET_ALL_LOCKED = SHARE_TARGET_STRS.ALL_LOCKED
-    SHARE_TARGET_CONFIRM_ADD_TO = SHARE_TARGET_STRS.CONFIRM_ADD_TO
-    SHARE_TARGET_CONFIRM_PICK = SHARE_TARGET_STRS.CONFIRM_PICK
 
     # Google OAuth — reject-page copy re-exported so UI tests assert the
     # rendered banner text against the same backend source

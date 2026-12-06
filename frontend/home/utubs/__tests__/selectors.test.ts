@@ -1,11 +1,6 @@
 import type { UtubDetail } from "../../../types/utub.js";
 
-import {
-  createUTubSelector,
-  fetchUTubForRefresh,
-  makeUTubSelectableAgainIfMobile,
-  selectUTub,
-} from "../selectors.js";
+import { fetchUTubForRefresh, selectUTub } from "../selectors.js";
 import { showUTubLoadingIconAndSetTimeout } from "../deck.js";
 import { APP_CONFIG } from "../../../lib/config.js";
 import { getState, resetStore, setState } from "../../../store/app-store.js";
@@ -468,86 +463,5 @@ describe("fetchUTubForRefresh — background-safe fetch", () => {
     await flushDeferredCallbacks();
     expectNoSideEffects();
     expect(document.body.innerHTML).toContain("listUTubs");
-  });
-});
-
-describe("UTub row selection while the share chooser is choosing", () => {
-  const SHARE_CHOOSING_CLASS = "shareChoosing";
-  let getJSONSpy: ReturnType<typeof vi.spyOn>;
-
-  function buildRow(): JQuery {
-    const selector = createUTubSelector({
-      utubName: "Gamma",
-      utubID: 5,
-      memberRole: APP_CONFIG.constants.MEMBER_ROLES.CREATOR,
-      isLocked: false,
-      isPinned: false,
-      index: 0,
-      urlCount: 0,
-      memberCount: 1,
-    });
-    $("#listUTubs").append(selector);
-    return selector;
-  }
-
-  function pressEnterOn(selector: JQuery): void {
-    selector.trigger("focus.selectUTub");
-    selector.trigger($.Event("keyup", { key: "Enter" }));
-  }
-
-  beforeEach(() => {
-    document.body.innerHTML = SELECTORS_HTML;
-    resetStore();
-    vi.clearAllMocks();
-    window.history.replaceState(null, "", "/");
-    getJSONSpy = vi.spyOn($, "getJSON").mockReturnValue(createMockJqXHR());
-  });
-
-  afterEach(() => {
-    getJSONSpy.mockRestore();
-    document.body.className = "";
-    document.body.innerHTML = "";
-    resetStore();
-  });
-
-  it("a click selects the UTub when not choosing", () => {
-    buildRow().trigger("click");
-    expect(getJSONSpy).toHaveBeenCalledOnce();
-  });
-
-  it("a click does not select the UTub while choosing", () => {
-    document.body.classList.add(SHARE_CHOOSING_CLASS);
-    buildRow().trigger("click");
-    expect(getJSONSpy).not.toHaveBeenCalled();
-  });
-
-  it("Enter keyup selects the UTub when not choosing", () => {
-    pressEnterOn(buildRow());
-    expect(getJSONSpy).toHaveBeenCalledOnce();
-  });
-
-  it("Enter keyup does not select the UTub while choosing", () => {
-    document.body.classList.add(SHARE_CHOOSING_CLASS);
-    pressEnterOn(buildRow());
-    expect(getJSONSpy).not.toHaveBeenCalled();
-  });
-
-  it("the mobile re-tap loads the UTub when not choosing", () => {
-    const selector = buildRow();
-    makeUTubSelectableAgainIfMobile(selector);
-    selector.trigger("click.selectUTubMobile");
-    expect(getJSONSpy).toHaveBeenCalledOnce();
-  });
-
-  it("the mobile re-tap does nothing and stays bound while choosing", () => {
-    const selector = buildRow();
-    makeUTubSelectableAgainIfMobile(selector);
-    document.body.classList.add(SHARE_CHOOSING_CLASS);
-    selector.trigger("click.selectUTubMobile");
-    expect(getJSONSpy).not.toHaveBeenCalled();
-
-    document.body.classList.remove(SHARE_CHOOSING_CLASS);
-    selector.trigger("click.selectUTubMobile");
-    expect(getJSONSpy).toHaveBeenCalledOnce();
   });
 });

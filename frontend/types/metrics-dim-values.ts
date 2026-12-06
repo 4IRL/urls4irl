@@ -32,7 +32,6 @@ export const HOME_FORM = {
   MEMBER_INVITE: "member_invite",
   BULK_COPY: "bulk_copy",
   TRANSFER_OWNER: "transfer_owner",
-  SHARE_TARGET_CHOOSE: "share_target_choose",
 } as const;
 
 export type HomeForm = (typeof HOME_FORM)[keyof typeof HOME_FORM];

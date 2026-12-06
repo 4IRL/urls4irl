@@ -5,12 +5,6 @@
     class="alert {{ 'alert-success' if email_change_banner.kind == 'success' else 'alert-danger' }}"
     role="alert">{{ email_change_banner.message }}</div>
 {% endif %}
-{% if share_notice %}
-<div id="ShareNoLinkNotice" class="alert alert-warning alert-dismissible" role="alert">
-    {{ CONSTANTS.STRINGS.SHARE_TARGET_NO_LINK_NOTICE }}
-    <button type="button" class="btn-close shareNoticeDismiss" data-bs-dismiss="alert" aria-label="Dismiss"></button>
-</div>
-{% endif %}
 <main id="mainPanel" class="mx-0 bt-4 pt-0">
     <!-- Left Panel -->
     <div id="leftPanel" class="panel">
@@ -57,11 +51,6 @@
          across decks (not deck-specific), so it lives here alongside
          #TagSheetAnnouncement rather than inside any single deck. -->
     <span id="onboardingNudgeAnnouncement" class="visually-hidden" aria-live="polite"></span>
-
-    {% if share_payload %}
-    <!-- Screen-reader announcement for the shared-link chooser (text written by the chooser). -->
-    <span id="shareTargetAnnouncement" class="visually-hidden" aria-live="polite"></span>
-    {% endif %}
 
     <!-- Mobile Tag filter bottom sheet (mobile-only; #TagDeck relocated into the body by JS) -->
     <div id="tagSheetBackdrop" class="tag-sheet-backdrop"></div>
@@ -124,8 +113,6 @@
 
 <!-- Initial UTub data for client-side store seeding -->
 <script id="utubs-data" type="application/json">{{ utubs_for_this_user | tojson }}</script>
-<!-- Pending Android share (once-only; null when there is none) -->
-<script id="share-data" type="application/json">{{ share_payload | tojson }}</script>
 <script id="trash-count-data" type="application/json">{{ trash_count | tojson }}</script>
 
 <!-- Initial display/view preferences for client-side store seeding -->

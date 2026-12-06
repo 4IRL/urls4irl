@@ -553,23 +553,13 @@ def test_pin_cap_message_embeds_cap():
 
 
 def test_generate_strings_js_includes_share_target_strings():
-    """The share chooser TS reads each of these through APP_CONFIG.strings."""
+    """The share screen TS reads each of these through APP_CONFIG.strings."""
     strings = generate_strings_js()
     expected = {
-        "SHARE_TARGET_ANNOUNCE": SHARE_TARGET_STRS.ANNOUNCE,
-        "SHARE_TARGET_CONFIRM_ADD_TO": SHARE_TARGET_STRS.CONFIRM_ADD_TO,
-        "SHARE_TARGET_CONFIRM_PICK": SHARE_TARGET_STRS.CONFIRM_PICK,
-        "SHARE_TARGET_CONFIRM_BLOCKED": SHARE_TARGET_STRS.CONFIRM_BLOCKED,
-        "SHARE_TARGET_INERT_REASON": SHARE_TARGET_STRS.INERT_REASON,
         "SHARE_TARGET_NO_UTUBS": SHARE_TARGET_STRS.NO_UTUBS,
         "SHARE_TARGET_ALL_LOCKED": SHARE_TARGET_STRS.ALL_LOCKED,
-        "SHARE_TARGET_CONFIRM_HINT": SHARE_TARGET_STRS.CONFIRM_HINT,
         "SHARE_TARGET_LOCKED_NOTICE": SHARE_TARGET_STRS.LOCKED_NOTICE,
     }
-    assert expected["SHARE_TARGET_ANNOUNCE"] == (
-        "Add shared link. Choose a UTub to add it to."
-    )
-    assert expected["SHARE_TARGET_CONFIRM_ADD_TO"] == "Add to "
     for key, value in expected.items():
         assert key in strings, f"generate_strings_js() is missing {key}"
         assert strings[key] == value

@@ -26,7 +26,6 @@ import {
   createURL,
   createURLHideInput,
   createURLShowInput,
-  createURLShowInputPrefilled,
   resetCreateURLFailErrors,
   resetNewURLForm,
 } from "../create.js";
@@ -1713,61 +1712,6 @@ describe("createURL - scheme selector", () => {
       submit();
 
       expect(submittedURLString()).toBe("https://example.com/a");
-    });
-  });
-
-  describe("createURLShowInputPrefilled", () => {
-    it("fills both fields, fires input on the URL field and focuses the title", () => {
-      const inputSpy = vi.fn();
-      const titleInputSpy = vi.fn();
-      urlStringInput.on("input", inputSpy);
-      urlTitleInput.on("input", titleInputSpy);
-      createURLShowInputPrefilled({
-        utubID: 1,
-        urlString: "https://example.com/p",
-        urlTitle: "Shared title",
-      });
-
-      expect(urlStringInput.val()).toContain("example.com/p");
-      expect(urlTitleInput.val()).toBe("Shared title");
-      expect(inputSpy).toHaveBeenCalled();
-      expect(titleInputSpy).toHaveBeenCalled();
-      expect(document.activeElement === urlTitleInput[0]).toBe(true);
-    });
-
-    it("leaves an empty title empty and focused", () => {
-      createURLShowInputPrefilled({
-        utubID: 1,
-        urlString: "https://example.com/p",
-        urlTitle: "",
-      });
-      expect(urlTitleInput.val()).toBe("");
-      expect(document.activeElement === urlTitleInput[0]).toBe(true);
-    });
-
-    it("does nothing when the UTub is locked", () => {
-      const originalGetState = vi.mocked(getState).getMockImplementation();
-      vi.mocked(getState).mockReturnValue({
-        isCurrentUserOwner: true,
-        isCurrentUTubLocked: true,
-        urls: [],
-      } as unknown as ReturnType<typeof getState>);
-      vi.mocked(emitMetric).mockClear();
-      try {
-        createURLShowInputPrefilled({
-          utubID: 1,
-          urlString: "https://example.com/p",
-          urlTitle: "T",
-        });
-      } finally {
-        vi.mocked(getState).mockReset();
-        if (originalGetState) {
-          vi.mocked(getState).mockImplementation(originalGetState);
-        }
-      }
-      expect(urlStringInput.val()).toBe("");
-      expect(urlTitleInput.val()).toBe("");
-      expect(emitMetric).not.toHaveBeenCalled();
     });
   });
 });

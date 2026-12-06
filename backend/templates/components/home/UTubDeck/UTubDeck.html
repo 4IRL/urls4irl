@@ -17,19 +17,6 @@
         {% include 'components/home/UTubDeck/CreateUTubForm.html' %}
         <p id="UTubSearchNoResults" class="hidden"></p>
         <span id="UTubSearchAnnouncement" class="visually-hidden" aria-live="polite"></span>
-        {% if share_payload %}
-        <!-- Shared-link chooser banner (revealed and driven by the share chooser TS) -->
-        <div id="ShareTargetBanner" class="shareBanner hidden">
-            <div class="shareBannerTitle">
-                <span>Add shared link</span>
-                <button id="ShareTargetCancel" type="button" class="btn">Cancel</button>
-            </div>
-            <div id="ShareTargetUrl" class="shareBannerUrl">{{ share_payload.url }}</div>
-            <p id="ShareTargetPrompt">Choose a UTub to add it to.</p>
-            <p id="ShareTargetNoUTubs" class="hidden">{{ CONSTANTS.STRINGS.SHARE_TARGET_NO_UTUBS }}</p>
-            <button id="ShareTargetConfirm" type="button" class="btn" aria-disabled="true">Choose a UTub</button>
-        </div>
-        {% endif %}
         <div class="pad-in-15p flex-column" id="listUTubs">
             <!-- UTubs -->
             {# One aria-hidden rule (no role) before the first unpinned row, or last when every row is pinned or the deck is empty; hidden unless both groups exist. #}
