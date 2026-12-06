@@ -11,6 +11,8 @@ from backend.api_common.auth_decorators import (
 from backend.api_common.parse_request import api_route
 from backend.api_common.responses import FlaskResponse
 from backend.app_logger import warning_log
+from backend.extensions.metrics.writer import record_event
+from backend.metrics.events import EventName
 from backend.models.utub_urls import Utub_Urls
 from backend.models.utubs import Utubs
 from backend.schemas.errors import ErrorResponse
@@ -64,6 +66,7 @@ from backend.urls.services.trash_urls import (
 from backend.urls.services.update_url_titles import update_url_title_if_new
 from backend.urls.services.update_urls import update_url_in_utub
 from backend.utils.strings.json_strs import STD_JSON_RESPONSE
+from backend.utils.strings.model_strs import MODELS
 from backend.utils.strings.openapi_strs import OPEN_API
 from backend.utils.strings.trash_strs import TRASH_FAILURE
 from backend.utils.strings.url_strs import URL_FAILURE
@@ -107,12 +110,26 @@ def create_url(
         tag_strings=create_url_request.tagStrings,
     )
     if response[1] == 200:
-        _clear_share_stash_after_save(create_url_request.urlString)
+        _record_and_clear_share_stash_after_save(
+            url_string=create_url_request.urlString, response=response
+        )
     return response
 
 
-def _clear_share_stash_after_save(url_string: str) -> None:
-    """Clear the share stash after a share-page save of the stashed URL (never raises)."""
+def _record_share_saved_event(response: FlaskResponse) -> None:
+    """Emit ``share_target_saved`` from the 200 body's ``revivedFromTrash`` (never raises)."""
+    try:
+        body = response[0].get_json(silent=True) or {}
+        revived = "true" if body.get(MODELS.REVIVED_FROM_TRASH) is True else "false"
+        record_event(EventName.SHARE_TARGET_SAVED, dimensions={"revived": revived})
+    except Exception as error:
+        warning_log(f"Share saved metric failed: {error!r}")
+
+
+def _record_and_clear_share_stash_after_save(
+    *, url_string: str, response: FlaskResponse
+) -> None:
+    """After a share-page save of the stashed URL, emit the metric then clear the stash (never raises)."""
     try:
         if (
             request.headers.get(SHARE_TARGET_SHARE_CLIENT_HEADER)
@@ -121,6 +138,7 @@ def _clear_share_stash_after_save(url_string: str) -> None:
             return
         pending = peek_pending_share()
         if pending is not None and pending.url == url_string:
+            _record_share_saved_event(response)
             clear_pending_share()
     except Exception as error:
         warning_log(f"Share stash clear after save failed: {error!r}")

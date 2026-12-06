@@ -83,6 +83,7 @@ EVENT_NAME_TO_RESOURCE: dict[EventName, Resource] = {
     EventName.URLS_DELETED_FROM_UTUB: Resource.URL,
     EventName.URLS_EMPTIED_FROM_TRASH: Resource.URL,
     EventName.SHARE_TARGET_RECEIVED: Resource.URL,
+    EventName.SHARE_TARGET_SAVED: Resource.URL,
     EventName.SHORT_LINK_MINTED: Resource.URL,
     EventName.SHORT_LINK_RESOLVED: Resource.URL,
     EventName.SHORT_LINK_REVOKED: Resource.URL,

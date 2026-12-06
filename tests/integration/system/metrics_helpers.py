@@ -57,6 +57,8 @@ DOMAIN_EVENTS_TESTED_ELSEWHERE: frozenset[EventName] = frozenset(
         # Covered by tests/integration/utuburls/test_share_target_route.py
         # (one event per /share request, exact dims per outcome x auth_state).
         EventName.SHARE_TARGET_RECEIVED,
+        # Covered by tests/integration/utuburls/test_share_target_saved_metric.py.
+        EventName.SHARE_TARGET_SAVED,
         # Covered by tests/integration/trash/test_purge_route.py (counter 0 -> 1).
         EventName.URL_PURGED_FROM_TRASH,
         # Covered by test_restore_url_route.py and test_restore_url_to_destination_route.py.

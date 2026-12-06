@@ -32,6 +32,7 @@ from backend.search.constants import SEARCH_FIELD_ORDER_VALUES
 from backend.share_target.constants import (
     SHARE_TARGET_METRIC_AUTH_STATE_VALUES,
     SHARE_TARGET_METRIC_OUTCOME_VALUES,
+    SHARE_TARGET_SAVED_REVIVED_VALUES,
 )
 from backend.urls.constants import URL_RESTORE_TARGETS
 
@@ -590,6 +591,12 @@ class _DimShareTargetReceived(BaseModel):
     device_type: _StrictDeviceType = Field(default=DeviceType.DESKTOP)
 
 
+class _DimShareTargetSaved(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revived: Literal[SHARE_TARGET_SAVED_REVIVED_VALUES]  # type: ignore[valid-type]
+    device_type: _StrictDeviceType = Field(default=DeviceType.DESKTOP)
+
+
 # ---------------------------------------------------------------------------
 # DIMENSION_MODELS — every member of EventName keyed. `None` for events
 # without dimensions. Order mirrors `EventName` for review-friendliness.
@@ -628,6 +635,7 @@ DIMENSION_MODELS: dict[EventName, type[BaseModel] | None] = {
     EventName.SHORT_LINK_MINTED: _DimDeviceOnly,
     EventName.SHORT_LINK_RESOLVED: _DimDeviceOnly,
     EventName.SHARE_TARGET_RECEIVED: _DimShareTargetReceived,
+    EventName.SHARE_TARGET_SAVED: _DimShareTargetSaved,
     EventName.SHORT_LINK_REVOKED: _DimDeviceOnly,
     EventName.TAG_APPLIED: _DimTagApplied,
     EventName.TAGS_APPLIED_BATCH: _DimTagsAppliedBatch,

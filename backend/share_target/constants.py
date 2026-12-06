@@ -25,6 +25,7 @@ SHARE_TARGET_METRIC_OUTCOME_VALUES: tuple[str, ...] = (
     "no_url",
     "invalid_url",
 )
+SHARE_TARGET_SAVED_REVIVED_VALUES: tuple[str, ...] = ("true", "false")
 SHARE_TARGET_METRIC_AUTH_STATE_VALUES: tuple[str, ...] = (
     "signed_in",
     "signed_out",
