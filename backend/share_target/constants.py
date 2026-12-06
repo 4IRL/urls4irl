@@ -11,6 +11,10 @@ SHARE_TARGET_RATE_LIMIT: str = "30 per minute"
 # Largest accepted length of any single shared param (url, text or title).
 SHARE_TARGET_MAX_PARAM_LENGTH: int = 16384
 
+# Header the share page sends on its save call; only the exact value gates the save hook.
+SHARE_TARGET_SHARE_CLIENT_HEADER: str = "X-U4I-Share-Client"
+SHARE_TARGET_SHARE_CLIENT_VALUE: str = "1"
+
 # Stash ``kind`` values.
 SHARE_TARGET_KIND_LINK: str = "link"
 SHARE_TARGET_KIND_NO_LINK: str = "no_link"

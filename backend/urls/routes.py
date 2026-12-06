@@ -1,4 +1,4 @@
-from flask import Blueprint
+from flask import Blueprint, request
 from flask_login import current_user
 
 from backend import limiter
@@ -10,6 +10,7 @@ from backend.api_common.auth_decorators import (
 )
 from backend.api_common.parse_request import api_route
 from backend.api_common.responses import FlaskResponse
+from backend.app_logger import warning_log
 from backend.models.utub_urls import Utub_Urls
 from backend.models.utubs import Utubs
 from backend.schemas.errors import ErrorResponse
@@ -39,6 +40,11 @@ from backend.schemas.urls import (
     UrlTitleUpdatedResponseSchema,
     UrlUpdatedResponseSchema,
 )
+from backend.share_target.constants import (
+    SHARE_TARGET_SHARE_CLIENT_HEADER,
+    SHARE_TARGET_SHARE_CLIENT_VALUE,
+)
+from backend.share_target.services import clear_pending_share, peek_pending_share
 from backend.short_links.constants import SHORT_LINK_MINT_RATE_LIMIT
 from backend.short_links.rate_limit import short_link_mint_rate_key
 from backend.short_links.services.mint_short_link import mint_short_link_for_utub_url
@@ -94,12 +100,30 @@ def create_url(
     Args:
         utub_id (int): The Utubs to add this URL to
     """
-    return create_url_in_utub(
+    response = create_url_in_utub(
         url_string=create_url_request.urlString,
         url_title=create_url_request.urlTitle,
         current_utub=current_utub,
         tag_strings=create_url_request.tagStrings,
     )
+    if response[1] == 200:
+        _clear_share_stash_after_save(create_url_request.urlString)
+    return response
+
+
+def _clear_share_stash_after_save(url_string: str) -> None:
+    """Clear the share stash after a share-page save of the stashed URL (never raises)."""
+    try:
+        if (
+            request.headers.get(SHARE_TARGET_SHARE_CLIENT_HEADER)
+            != SHARE_TARGET_SHARE_CLIENT_VALUE
+        ):
+            return
+        pending = peek_pending_share()
+        if pending is not None and pending.url == url_string:
+            clear_pending_share()
+    except Exception as error:
+        warning_log(f"Share stash clear after save failed: {error!r}")
 
 
 @urls.route("/utubs/urls/copy", methods=["POST"])
