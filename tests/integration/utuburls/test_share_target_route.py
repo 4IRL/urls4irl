@@ -86,20 +86,28 @@ def _row_counts(app: Flask) -> tuple[int, int]:
         )
 
 
-def test_logged_in_valid_link_redirects_home_and_stashes_it(
+def _share_add_url(app: Flask) -> str:
+    return _url(app, ROUTES.SHARE_TARGET.SHARE_ADD)
+
+
+def _splash_next_url(app: Flask) -> str:
+    return _url(app, ROUTES.SPLASH.SPLASH_PAGE, next=_share_add_url(app))
+
+
+def test_logged_in_valid_link_redirects_to_share_add_and_stashes_it(
     every_user_makes_a_unique_utub, app: Flask
 ) -> None:
     """
     GIVEN a signed-in user
     WHEN they share a link with a title
-    THEN they get a 302 to a bare /home and the session holds the link stash
+    THEN they get a 302 to /share/add (link absent) and the session holds the stash
     """
     with logged_in_as(app, CREATOR_ID) as (client, _):
         response = _share(client, url=LINK, title=TITLE)
         stash = _stash(client)
 
     assert response.status_code == 302
-    assert response.headers["Location"] == _url(app, ROUTES.UTUBS.HOME)
+    assert response.headers["Location"] == _share_add_url(app)
     assert "?" not in response.headers["Location"]
     assert _without_received_at(stash) == {
         "kind": "link",
@@ -108,18 +116,21 @@ def test_logged_in_valid_link_redirects_home_and_stashes_it(
     }
 
 
-def test_anonymous_valid_link_redirects_to_splash_without_next(app: Flask) -> None:
+def test_anonymous_valid_link_redirects_to_splash_with_share_add_next(
+    app: Flask,
+) -> None:
     """
     GIVEN a signed-out visitor
     WHEN they share a link
-    THEN they get a 302 to the splash page with no next and the stash is set
+    THEN they get a 302 to /?next=/share/add with no link in Location, stash set
     """
     client = anonymous_client(app)
     response = _share(client, url=LINK)
 
     assert response.status_code == 302
-    assert response.headers["Location"] == _url(app, ROUTES.SPLASH.SPLASH_PAGE)
-    assert "next" not in response.headers["Location"]
+    assert response.headers["Location"] == _splash_next_url(app)
+    assert response.headers["Location"] == "/?next=/share/add"
+    assert "example.com" not in response.headers["Location"]
     assert _without_received_at(_stash(client)) == {
         "kind": "link",
         "url": LINK,

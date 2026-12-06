@@ -60,6 +60,11 @@ def _parse_stash(stash: Any) -> PendingShare | None:
     return PendingShare(kind="link", url=url, title=title)
 
 
+def peek_pending_share() -> PendingShare | None:
+    """Return the pending share if still usable, without consuming or writing it."""
+    return _parse_stash(session.get(SHARE_TARGET_SESSION_KEY))
+
+
 def pop_pending_share() -> PendingShare | None:
     """Pop the pending share unconditionally and return it if it is still usable."""
     return _parse_stash(session.pop(SHARE_TARGET_SESSION_KEY, None))

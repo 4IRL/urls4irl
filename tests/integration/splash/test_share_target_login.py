@@ -45,15 +45,17 @@ pytestmark = pytest.mark.splash
 LINK = "https://example.com/shared?id=9"
 TITLE = "Shared While Signed Out"
 PASSWORD = "SharePass1234"
+SHARE_ADD_PATH = "/share/add"
 
 
 def _share_anonymously(client: FlaskClient, **params: str) -> None:
     with client.application.test_request_context():
         share_url = url_for(ROUTES.SHARE_TARGET.SHARE, **params)
-        splash_url = url_for(ROUTES.SPLASH.SPLASH_PAGE)
+        splash_url = url_for(ROUTES.SPLASH.SPLASH_PAGE, next=SHARE_ADD_PATH)
     response = client.get(share_url, headers=NON_XHR_HEADERS)
     assert response.status_code == 302
     assert response.headers["Location"] == splash_url
+    assert "example.com" not in response.headers["Location"]
 
 
 def _stash(client: FlaskClient) -> dict[str, Any] | None:

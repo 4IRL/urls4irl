@@ -19,6 +19,7 @@ from backend.schemas.errors import (
     build_message_error_response,
 )
 from backend.schemas.users import LoginRedirectResponseSchema
+from backend.share_target.next_target import is_share_add_next, share_add_path
 from backend.splash.constants import (
     LOGIN_FAILURE_REASON_BAD_PASSWORD,
     LOGIN_FAILURE_REASON_EMAIL_UNVERIFIED,
@@ -137,6 +138,7 @@ def verify_and_provide_next_page(request_args: dict[str, str]) -> str:
     Accepted shapes (the args must be exactly one `next` param):
     - `/invite/<token>` or `/invite/<token>/register`: returns the bare
       `/invite/<token>`; no lookup is done, so liveness is never revealed.
+    - exactly `/share/add` (the share screen; stateless, returned rebuilt).
     - `/home?UTubID=<id>` for a UTub the current user belongs to.
 
     Anything else fails closed and returns `""`.
@@ -149,6 +151,11 @@ def verify_and_provide_next_page(request_args: dict[str, str]) -> str:
     if invite_target is not None:
         safe_add_log("Routing user to invite page")
         return invite_next_redirect_path(invite_target)
+
+    # Stateless exact match: no stash or membership lookup, never echoes the input.
+    if is_share_add_next(request_args["next"]):
+        safe_add_log("Routing user to the share screen")
+        return share_add_path()
 
     rel_url = urlparse(request_args.get("next"))
     if rel_url.path != url_for(ROUTES.UTUBS.HOME):

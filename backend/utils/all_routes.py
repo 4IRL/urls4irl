@@ -91,6 +91,8 @@ class INVITE_LINK_ROUTES:
 class SHARE_TARGET_ROUTES:
     _SHARE_TARGET = "share_target."
     SHARE = _SHARE_TARGET + "share"
+    SHARE_ADD = _SHARE_TARGET + "share_add"
+    CLEAR_SHARE = _SHARE_TARGET + "clear_share"
 
 
 class USER_ROUTES:
@@ -386,6 +388,8 @@ JS_ROUTES: dict[str, JsRoute] = {
     "metricsIngest": JsRoute(METRICS_ROUTES.INGEST, {}),
     # Offline-fallback service worker (registered from main.ts / splash.ts)
     "serviceWorker": JsRoute(SYSTEM_ROUTES.SERVICE_WORKER, {}),
+    # Share screen: fire-and-forget stash clear on Done / Open
+    "shareDone": JsRoute(SHARE_TARGET_ROUTES.CLEAR_SHARE, {}),
 }
 
 ADMIN_JS_ROUTES: dict[str, JsRoute] = {

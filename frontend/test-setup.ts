@@ -116,6 +116,7 @@ const appConfig = {
     crossUtubSearch: "/search",
     metricsIngest: "/api/metrics",
     serviceWorker: "/sw.js",
+    shareDone: "/share/done",
     // Admin-only keys (backend merges these in only for admins).
     metricsQueryTop: "/api/metrics/query/top",
     metricsQueryTimeseries: "/api/metrics/query/timeseries",

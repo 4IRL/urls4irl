@@ -21,6 +21,10 @@ describe("APP_CONFIG shape", () => {
     it.each(STATIC_ROUTE_KEYS)("routes.%s is a string", (key) => {
       expect(typeof APP_CONFIG.routes[key]).toBe("string");
     });
+
+    it("routes.shareDone resolves to the server value", () => {
+      expect(APP_CONFIG.routes.shareDone).toBe("/share/done");
+    });
   });
 
   describe("single-param dynamic routes", () => {

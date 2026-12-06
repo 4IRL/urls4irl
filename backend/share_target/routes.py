@@ -1,6 +1,15 @@
 import time
 
-from flask import Blueprint, Response, redirect, request, session, url_for
+from flask import (
+    Blueprint,
+    Response,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
 from flask_login import current_user
 
 from backend import limiter
@@ -13,10 +22,33 @@ from backend.share_target.constants import (
     SHARE_TARGET_SESSION_KEY,
 )
 from backend.share_target.payload import ShareExtraction, extract_share_payload
+from backend.share_target.services import clear_pending_share, peek_pending_share
 from backend.utils.all_routes import ROUTES
+from backend.utils.constants import provide_config_for_constants
 from backend.utils.strings.config_strs import CONFIG_ENVS
+from backend.utils.strings.email_validation_strs import EMAILS
 
 share_target = Blueprint("share_target", __name__)
+
+_SHARE_PAGE_TEMPLATE = "pages/share.html"
+
+
+@share_target.context_processor
+def provide_constants() -> dict:
+    return provide_config_for_constants()
+
+
+def _splash_with_share_next() -> str:
+    """Splash URL carrying the share-add next (built here, never from the request)."""
+    return url_for(
+        ROUTES.SPLASH.SPLASH_PAGE, next=url_for(ROUTES.SHARE_TARGET.SHARE_ADD)
+    )
+
+
+def _no_store(response: Response) -> Response:
+    response.headers["Cache-Control"] = "no-store"
+    response.headers[CONFIG_ENVS.REFERRER_POLICY] = CONFIG_ENVS.NO_REFERRER_POLICY_VALUE
+    return response
 
 
 def _build_stash(extraction: ShareExtraction) -> dict[str, str | int]:
@@ -58,9 +90,45 @@ def share() -> Response:
     )
 
     target = (
-        url_for(ROUTES.UTUBS.HOME) if signed_in else url_for(ROUTES.SPLASH.SPLASH_PAGE)
+        url_for(ROUTES.SHARE_TARGET.SHARE_ADD)
+        if signed_in
+        else _splash_with_share_next()
     )
-    response = redirect(target)
-    response.headers["Cache-Control"] = "no-store"
-    response.headers[CONFIG_ENVS.REFERRER_POLICY] = CONFIG_ENVS.NO_REFERRER_POLICY_VALUE
-    return response
+    return _no_store(redirect(target))
+
+
+@share_target.route("/share/add", methods=["GET"])
+@limiter.limit(SHARE_TARGET_RATE_LIMIT)
+def share_add() -> Response:
+    """Render the share screen by peeking the stash (never consumes, writes or emits)."""
+    if not current_user.is_authenticated:
+        return _no_store(redirect(_splash_with_share_next()))
+
+    is_email_validated = session.get(EMAILS.EMAIL_VALIDATED_SESS_KEY)
+    if is_email_validated is None:
+        session[EMAILS.EMAIL_VALIDATED_SESS_KEY] = current_user.email_validated
+        is_email_validated = session[EMAILS.EMAIL_VALIDATED_SESS_KEY]
+    if not is_email_validated:
+        return _no_store(redirect(url_for(ROUTES.SPLASH.SPLASH_PAGE)))
+
+    pending = peek_pending_share()
+    share_state = (
+        SHARE_TARGET_KIND_LINK
+        if pending is not None and pending.kind == "link"
+        else SHARE_TARGET_KIND_NO_LINK
+    )
+    return _no_store(
+        make_response(
+            render_template(
+                _SHARE_PAGE_TEMPLATE, is_share_page=True, share_state=share_state
+            )
+        )
+    )
+
+
+@share_target.route("/share/done", methods=["POST"])
+@limiter.limit(SHARE_TARGET_RATE_LIMIT)
+def clear_share() -> Response:
+    """Idempotently drop the caller's own pending share (204 with or without one)."""
+    clear_pending_share()
+    return _no_store(Response(status=204))

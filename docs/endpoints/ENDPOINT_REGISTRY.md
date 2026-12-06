@@ -948,6 +948,24 @@ Mechanical map of every app route: handler, decorators, service, schema, templat
 - **Template:** —
 - **JS:** no-js: full-page-navigation
 
+### `GET /share/add` — `share_target.share_add`
+
+- **Handler:** `backend/share_target/routes.py:share_add`
+- **Decorators:** `limiter.limit(SHARE_TARGET_RATE_LIMIT)`
+- **Service:** —
+- **Schema:** —
+- **Template:** —
+- **JS:** no-js: full-page-navigation
+
+### `POST /share/done` — `share_target.clear_share`
+
+- **Handler:** `backend/share_target/routes.py:clear_share`
+- **Decorators:** `limiter.limit(SHARE_TARGET_RATE_LIMIT)`
+- **Service:** —
+- **Schema:** —
+- **Template:** —
+- **JS:** keys: `shareDone`
+
 ## short_links
 
 ### `GET /s/<code>` — `short_links.resolve_short_link`

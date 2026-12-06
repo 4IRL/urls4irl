@@ -46,6 +46,7 @@ export interface AppRoutes {
   crossUtubSearch: string;
   metricsIngest: string;
   serviceWorker: string;
+  shareDone: string;
 
   // Dynamic single-param routes
   getUTub: (id: number) => string;
@@ -318,6 +319,7 @@ export const APP_CONFIG: AppConfig = Object.freeze({
     crossUtubSearch: rawConfig.routes.crossUtubSearch,
     metricsIngest: rawConfig.routes.metricsIngest,
     serviceWorker: rawConfig.routes.serviceWorker,
+    shareDone: rawConfig.routes.shareDone,
   }),
   adminRoutes: Object.freeze({
     metricsQueryTop: rawConfig.routes.metricsQueryTop,

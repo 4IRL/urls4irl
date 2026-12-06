@@ -3868,6 +3868,50 @@
       "templates": []
     },
     {
+      "blueprint": "share_target",
+      "decorators": [
+        "limiter.limit(SHARE_TARGET_RATE_LIMIT)"
+      ],
+      "endpoint": "share_target.share_add",
+      "handler": "backend/share_target/routes.py:share_add",
+      "js": {
+        "indirect": null,
+        "no_js": "full-page-navigation",
+        "route_keys": [],
+        "template_url_for": []
+      },
+      "methods": [
+        "GET"
+      ],
+      "rule": "/share/add",
+      "schemas": null,
+      "services": [],
+      "templates": []
+    },
+    {
+      "blueprint": "share_target",
+      "decorators": [
+        "limiter.limit(SHARE_TARGET_RATE_LIMIT)"
+      ],
+      "endpoint": "share_target.clear_share",
+      "handler": "backend/share_target/routes.py:clear_share",
+      "js": {
+        "indirect": null,
+        "no_js": null,
+        "route_keys": [
+          "shareDone"
+        ],
+        "template_url_for": []
+      },
+      "methods": [
+        "POST"
+      ],
+      "rule": "/share/done",
+      "schemas": null,
+      "services": [],
+      "templates": []
+    },
+    {
       "blueprint": "system",
       "decorators": [
         "limiter.exempt"

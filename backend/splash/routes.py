@@ -52,6 +52,7 @@ from backend.schemas.users import (
     RegisterResponseSchema,
     ResetPasswordResponseSchema,
 )
+from backend.share_target.next_target import is_share_add_next, share_add_path
 from backend.splash.constants import (
     SPLASH_AUTH_RATE_LIMIT,
     ForgotPasswordErrorCodes,
@@ -129,10 +130,13 @@ def splash_page() -> WerkzeugResponse | str:
         if len(request.args) == 1 and len(request.args.getlist("next")) == 1
         else None
     )
+    share_next = len(request.args) == 1 and is_share_add_next(request.args.get("next"))
     if current_user.is_authenticated:
         safe_add_log(f"User={current_user} already logged in")
         if invite_target and current_user.email_validated:
             return redirect(invite_next_redirect_path(invite_target))
+        if share_next and current_user.email_validated:
+            return redirect(share_add_path())
         return redirect(
             url_for(
                 ROUTES.UTUBS.HOME,
@@ -152,7 +156,10 @@ def splash_page() -> WerkzeugResponse | str:
     return render_template(
         "pages/splash.html",
         email_change_banner=email_change_banner,
-        auth_modal_hint=invite_target.hint if invite_target else None,
+        auth_modal_hint="login"
+        if share_next
+        else (invite_target.hint if invite_target else None),
+        share_link_waiting=share_next,
     )
 
 

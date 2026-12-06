@@ -22,7 +22,7 @@
 
     {% block modal_extender %}
     <!-- Modal -->
-    {% if is_short_link_page or is_invite_page %}
+    {% if is_short_link_page or is_invite_page or is_share_page %}
     {# neutral shell for every viewer: no splash or home modals #}
 
     {% elif email_token_is_expired %}
