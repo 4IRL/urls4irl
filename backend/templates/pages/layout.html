@@ -55,7 +55,7 @@
     {% endblock %}
 
     {% block mainbody %}
-    {% if current_user.is_authenticated and current_user.email_validated and not (is_short_link_page or is_invite_page) %}
+    {% if current_user.is_authenticated and current_user.email_validated and not (is_short_link_page or is_invite_page or is_share_page) %}
     <!-- Main Panel View -->
 
     {% endif %}

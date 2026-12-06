@@ -1,7 +1,8 @@
 {# is_short_link_page forces the neutral anonymous shell for every viewer #}
 {# is_invite_page does too, except a logged-in viewer gets no nav items or dropdown #}
-{% set authed_shell = current_user.is_authenticated and current_user.email_validated and not (is_short_link_page or is_invite_page) %}
-{% set invite_authed = is_invite_page and current_user.is_authenticated %}
+{# is_share_page (signed-in only) is the minimal bar: brand only, no nav items or dropdown #}
+{% set authed_shell = current_user.is_authenticated and current_user.email_validated and not (is_short_link_page or is_invite_page or is_share_page) %}
+{% set invite_authed = (is_invite_page or is_share_page) and current_user.is_authenticated %}
 {% if authed_shell %}
 <nav id="mainNavbar" class="navbar navbar-expand-none navbar-dark bg-dark py-0">
     <a class="navbar-brand navbar-start" href="/home">

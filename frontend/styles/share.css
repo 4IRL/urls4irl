@@ -1,0 +1,232 @@
+/* Standalone share screen (GET /share/add). Tokens only, static labels above inputs. */
+
+.share-main [hidden] {
+    display: none !important;
+}
+
+.share-main {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 460px;
+    padding: var(--space-8) var(--space-4);
+    background: var(--defaultPageBackgroundColor);
+    color: var(--UTubDescriptionColor);
+    font-family: var(--font-display);
+}
+
+.share-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    width: 100%;
+    max-width: 36rem;
+    padding: var(--space-6);
+    background: var(--panelBackgroundColor);
+    border: 2px solid var(--borderColor);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md), var(--shadow-glow-green);
+}
+
+.share-heading,
+.share-panel h2 {
+    margin: 0;
+    color: var(--UTubDescriptionColor);
+    font-size: var(--fs-xl);
+    font-weight: var(--fw-bold);
+    text-align: left;
+}
+
+.share-panel h2 {
+    font-size: var(--fs-lg);
+}
+
+.share-label {
+    display: block;
+    margin-bottom: var(--space-1);
+    color: var(--splashLabelGreen);
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-bold);
+}
+
+.share-link-card,
+.share-message-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    background: var(--cardBackgroundColor);
+    border-radius: var(--radius-card);
+}
+
+.share-message-card p,
+.share-link-card p {
+    margin: 0;
+}
+
+.share-link-url {
+    color: var(--cardURLTextColor);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: var(--fs-sm);
+    word-break: break-all;
+}
+
+.share-note {
+    margin: 0;
+    color: var(--navbarText);
+    font-size: var(--fs-sm);
+}
+
+.share-picker,
+.share-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.share-input {
+    width: 100%;
+    min-height: 2.25rem;
+    padding: var(--space-2) var(--space-3);
+    background: var(--searchInputBackgroundColor);
+    border: 1px solid var(--borderColor);
+    border-radius: var(--radius-md);
+    color: var(--UTubDescriptionColor);
+    font-size: var(--fs-md);
+}
+
+.share-utub-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-height: 18rem;
+    overflow-y: auto;
+}
+
+.share-tag-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.share-form-note {
+    padding: var(--space-3) var(--space-4);
+    background: var(--cardBackgroundColor);
+    border: 1px solid var(--borderColor);
+    border-radius: var(--radius-card);
+    font-size: var(--fs-sm);
+}
+
+/* Picker rows (built by share.ts) */
+.shareRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background: var(--cardBackgroundColor);
+    border: 1px solid var(--borderColor);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+}
+
+.shareRowLeft {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.shareRadio {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--grayBadgeSelection);
+    border-radius: 50%;
+}
+
+.sharePicked {
+    border: 1px solid var(--deckSelectionGreen);
+}
+
+.sharePicked .shareRadio {
+    background: radial-gradient(
+        circle,
+        var(--deckSelectionGreen) 0 45%,
+        transparent 50%
+    );
+    border-color: var(--deckSelectionGreen);
+}
+
+.shareLocked {
+    cursor: not-allowed;
+}
+
+.shareLocked .shareRowLeft {
+    opacity: 0.4;
+}
+
+.shareLockedNote {
+    margin-left: 0.5rem;
+    font-size: var(--fs-xs);
+}
+
+/* Buttons and links */
+.share-save,
+.share-secondary,
+.shareShowMore,
+.shareDone,
+.shareOpen {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem; /* 44px touch target */
+    padding: var(--space-2) var(--space-6);
+    border-radius: var(--radius-md);
+    font-size: var(--fs-md);
+    font-weight: var(--fw-bold);
+    text-decoration: none;
+}
+
+.share-save {
+    width: 100%;
+    padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+    border: 1px solid var(--splashGreenSolid);
+    background-color: var(--splashGreenSolid);
+    color: white;
+}
+
+.share-save[aria-disabled="true"] {
+    opacity: 0.4;
+}
+
+.share-secondary,
+.shareShowMore,
+.shareDone,
+.shareOpen {
+    border: 1px solid var(--navbarText);
+    background: transparent;
+    color: var(--UTubDescriptionColor);
+}
+
+.shareRow:focus-visible,
+.shareShowMore:focus-visible,
+.share-save:focus-visible,
+.shareDone:focus-visible,
+.shareOpen:focus-visible,
+.share-secondary:focus-visible {
+    outline: 2px solid var(--deckSelectionGreen);
+    outline-offset: 2px;
+}
+
+@media (any-pointer: coarse) {
+    .shareRow {
+        min-height: 2.75rem;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .share-main {
+        padding: var(--space-4);
+    }
+}

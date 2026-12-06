@@ -5,7 +5,9 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from flask import session
+from flask_login import current_user
 
+from backend.schemas.users import UtubSummaryListSchema
 from backend.share_target.constants import (
     SHARE_TARGET_KIND_LINK,
     SHARE_TARGET_KIND_NO_LINK,
@@ -13,6 +15,10 @@ from backend.share_target.constants import (
     SHARE_TARGET_STASH_MAX_AGE_SECONDS,
 )
 from backend.share_target.payload import extract_share_payload
+from backend.utils.strings.model_strs import MODELS
+from backend.utubs.services.trash_predicates import (
+    load_summary_memberships_and_counts,
+)
 
 
 @dataclass(frozen=True)
@@ -58,6 +64,22 @@ def _parse_stash(stash: Any) -> PendingShare | None:
         return None
 
     return PendingShare(kind="link", url=url, title=title)
+
+
+def build_share_utub_summaries() -> list[dict[str, Any]]:
+    """The caller's UTub summaries (``UtubSummaryListSchema`` aliases), pinned first.
+
+    The stable sort keeps the server's saved ordering within the pinned and unpinned
+    groups. The trash count is unused here, so it is not queried.
+    """
+    rows = load_summary_memberships_and_counts(current_user.id)
+    summary = UtubSummaryListSchema.from_user(
+        memberships=rows.memberships,
+        counts=rows.counts,
+        preferences=rows.preferences,
+        trash_count=0,
+    ).model_dump(by_alias=True)
+    return sorted(summary[MODELS.UTUBS], key=lambda utub: not utub[MODELS.IS_PINNED])
 
 
 def peek_pending_share() -> PendingShare | None:

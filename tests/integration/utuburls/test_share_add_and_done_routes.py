@@ -2,23 +2,34 @@
 
 from __future__ import annotations
 
+import html
+import json
+import re
 import time
+from datetime import datetime, timezone
 from typing import Any
 
 import pytest
 from flask import Flask, url_for
 from flask.testing import FlaskClient
 from flask.wrappers import Response
+from markupsafe import escape
 
+from backend import db
 from backend.metrics.events import EventName
+from backend.models.utub_members import Utub_Members
+from backend.models.utubs import Utubs
 from backend.share_target.constants import (
     SHARE_TARGET_RATE_LIMIT,
     SHARE_TARGET_SESSION_KEY,
     SHARE_TARGET_STASH_MAX_AGE_SECONDS,
 )
 from backend.utils.all_routes import ROUTES
+from backend.utils.constants import CONSTANTS
 from backend.utils.strings.config_strs import CONFIG_ENVS
 from backend.utils.strings.email_validation_strs import EMAILS
+from backend.utils.strings.model_strs import MODELS
+from backend.utils.strings.ui_testing_strs import UI_TEST_STRINGS
 from tests.integration.invite_links.invite_route_helpers import (
     disable_limiter,
     enable_limiter,
@@ -149,7 +160,7 @@ def test_share_add_renders_and_never_writes_the_stash(
         EMAILS.EMAIL_VALIDATED_SESS_KEY
     }
     page = response.get_data(as_text=True)
-    assert LINK not in page
+    assert (html.escape(LINK) in page) == (stash_kind == "valid")
     expected_state = "link" if stash_kind == "valid" else "no_link"
     assert f'data-share-state="{expected_state}"' in page
 
@@ -352,3 +363,194 @@ def test_bare_home_renders_no_share_markup_and_leaves_stash(
         assert marker not in page
     assert LINK not in page
     assert after.get(SHARE_TARGET_SESSION_KEY) == stash
+
+
+# --------------------------------------------------------------------------- #
+# GET /share/add page shell (Step 3)
+# --------------------------------------------------------------------------- #
+
+_UTUBS_DATA_PATTERN = re.compile(
+    r'<script id="share-utubs-data" type="application/json">(.*?)</script>', re.DOTALL
+)
+
+
+def _render_add(app: Flask, **stash_overrides: Any) -> str:
+    with logged_in_as(app, CREATOR_ID) as (client, _):
+        _put_stash(client, **stash_overrides)
+        response = _get_add(client)
+    assert response.status_code == 200
+    return response.get_data(as_text=True)
+
+
+def _embedded_utubs(page: str) -> list[dict[str, Any]]:
+    match = _UTUBS_DATA_PATTERN.search(page)
+    assert match is not None
+    return json.loads(match.group(1))
+
+
+def test_share_add_link_card_utub_json_and_config(
+    every_user_makes_a_unique_utub, app: Flask
+) -> None:
+    """
+    GIVEN a signed-in user with a valid stash and one UTub
+    WHEN they GET /share/add
+    THEN the page carries the link card, the picker shell, the embedded UTub JSON,
+        the app config, the CSP nonce on the module script and the search input
+    """
+    page = _render_add(app)
+
+    assert 'id="ShareLinkCard"' in page
+    assert html.escape(LINK) in page
+    assert 'id="app-config"' in page
+    assert 'id="ShareSearch" class="share-input" type="search"' in page
+    assert 'for="ShareSearch"' in page
+    assert re.search(r'<script nonce="[^"]+" type="module" src="[^"]*share', page)
+    utubs = _embedded_utubs(page)
+    assert [utub[MODELS.ID] for utub in utubs] == [1]
+    assert "ShareNoUtubsCard" not in page
+    assert "ShareAllLockedCard" not in page
+    assert "ShareNoLinkCard" not in page
+
+
+def test_share_add_escapes_the_link_text(
+    every_user_makes_a_unique_utub, app: Flask
+) -> None:
+    """
+    GIVEN a stash whose link carries markup-significant characters
+    WHEN /share/add renders
+    THEN the link appears HTML-escaped and never raw
+    """
+    hostile = 'https://example.com/a?x=<b>&y="q"\''
+    page = _render_add(app, url=hostile)
+
+    assert hostile not in page
+    assert "<b>" not in page.split('id="ShareLinkUrl"', 1)[1].split("</p>", 1)[0]
+
+
+def test_share_add_title_prefill_is_truncated_with_matching_maxlength(
+    every_user_makes_a_unique_utub, app: Flask
+) -> None:
+    """
+    GIVEN a shared title longer than the max URL title length
+    WHEN /share/add renders
+    THEN the title input carries the truncated value and the matching maxlength
+    """
+    max_length = CONSTANTS.URLS.MAX_URL_TITLE_LENGTH
+    page = _render_add(app, title="T" * (max_length + 25))
+
+    assert f'value="{"T" * max_length}"' in page
+    assert "T" * (max_length + 1) not in page
+    assert f'maxlength="{max_length}"' in page
+    assert f'maxlength="{CONSTANTS.TAGS.MAX_TAG_LENGTH}"' in page
+
+
+def test_share_add_title_falls_back_to_the_hostname(
+    every_user_makes_a_unique_utub, app: Flask
+) -> None:
+    page = _render_add(app, title="")
+
+    assert 'value="example.com"' in page
+
+
+def test_share_add_orders_pinned_utubs_first(
+    every_user_in_every_utub, app: Flask
+) -> None:
+    """
+    GIVEN a user in several UTubs who pinned one that is not first by default
+    WHEN /share/add renders
+    THEN the embedded JSON lists the pinned UTub first
+    """
+    default_order = [utub[MODELS.ID] for utub in _embedded_utubs(_render_add(app))]
+    pin_id = default_order[-1]
+    with app.app_context():
+        membership = Utub_Members.query.filter(
+            Utub_Members.user_id == CREATOR_ID, Utub_Members.utub_id == pin_id
+        ).one()
+        membership.pinned_at = datetime.now(timezone.utc)
+        db.session.commit()
+
+    utubs = _embedded_utubs(_render_add(app))
+
+    assert len(utubs) > 1
+    assert utubs[0][MODELS.ID] == pin_id
+    assert utubs[0][MODELS.IS_PINNED] is True
+    assert [utub[MODELS.ID] for utub in utubs[1:]] == default_order[:-1]
+
+
+def test_share_add_no_utubs_card(register_multiple_users, app: Flask) -> None:
+    """
+    GIVEN a user with no UTubs
+    WHEN /share/add renders
+    THEN the no-UTubs card shows and no picker or form is rendered
+    """
+    page = _render_add(app)
+
+    assert 'id="ShareNoUtubsCard"' in page
+    assert UI_TEST_STRINGS.SHARE_TARGET_NO_UTUBS in page
+    assert 'id="ShareSearch"' not in page
+    assert 'id="ShareForm"' not in page
+
+
+def test_share_add_all_locked_card(every_user_makes_a_unique_utub, app: Flask) -> None:
+    """
+    GIVEN a user whose UTubs are all locked
+    WHEN /share/add renders
+    THEN the all-locked card shows (not the no-UTubs card) and no picker is rendered
+    """
+    with app.app_context():
+        for utub in Utubs.query.all():
+            utub.is_locked = True
+        db.session.commit()
+
+    page = _render_add(app)
+
+    assert 'id="ShareAllLockedCard"' in page
+    assert UI_TEST_STRINGS.SHARE_TARGET_ALL_LOCKED in page
+    assert "ShareNoUtubsCard" not in page
+    assert 'id="ShareSearch"' not in page
+
+
+@pytest.mark.parametrize("stash_kind", ["none", "no_link"])
+def test_share_add_no_link_card_secondary_line_and_open_button(
+    every_user_makes_a_unique_utub, app: Flask, stash_kind: str
+) -> None:
+    """
+    GIVEN no usable stash (absent or a no-link share)
+    WHEN /share/add renders
+    THEN the single no-link card carries its message, the neutral secondary line and
+        an "Open URLS4IRL" anchor to /home, with no picker or link card
+    """
+    with logged_in_as(app, CREATOR_ID) as (client, _):
+        if stash_kind == "no_link":
+            _put_stash(client, kind="no_link")
+        page = _get_add(client).get_data(as_text=True)
+
+    assert 'id="ShareNoLinkCard"' in page
+    assert str(escape(UI_TEST_STRINGS.SHARE_TARGET_NO_LINK_NOTICE)) in page
+    assert str(escape(UI_TEST_STRINGS.SHARE_TARGET_NO_LINK_SECONDARY)) in page
+    assert re.search(
+        r'<a id="ShareOpenApp"[^>]*href="/home"[^>]*>\s*'
+        + re.escape(UI_TEST_STRINGS.SHARE_TARGET_OPEN_APP),
+        page,
+    )
+    assert "ShareLinkCard" not in page
+    assert "ShareSearch" not in page
+
+
+def test_share_add_expired_session_heading_and_login_link(
+    every_user_makes_a_unique_utub, app: Flask
+) -> None:
+    """
+    GIVEN a signed-in user with a valid stash
+    WHEN /share/add renders
+    THEN a hidden focusable expired-session heading and the splash-detour login link
+        (next=/share/add) are present for the frontend to reveal
+    """
+    page = _render_add(app)
+
+    assert re.search(r'<section id="ShareExpired"[^>]*\bhidden\b', page)
+    assert re.search(r'<h2 id="ShareExpiredHeading" tabindex="-1">', page)
+    assert (
+        'id="ShareExpiredLogin" class="share-secondary" href="/?next=/share/add"'
+        in page
+    )

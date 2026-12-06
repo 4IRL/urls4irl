@@ -1,4 +1,6 @@
 import time
+from typing import Any
+from urllib.parse import urlsplit
 
 from flask import (
     Blueprint,
@@ -22,11 +24,17 @@ from backend.share_target.constants import (
     SHARE_TARGET_SESSION_KEY,
 )
 from backend.share_target.payload import ShareExtraction, extract_share_payload
-from backend.share_target.services import clear_pending_share, peek_pending_share
+from backend.share_target.services import (
+    PendingShare,
+    build_share_utub_summaries,
+    clear_pending_share,
+    peek_pending_share,
+)
 from backend.utils.all_routes import ROUTES
-from backend.utils.constants import provide_config_for_constants
+from backend.utils.constants import CONSTANTS, provide_config_for_constants
 from backend.utils.strings.config_strs import CONFIG_ENVS
 from backend.utils.strings.email_validation_strs import EMAILS
+from backend.utils.strings.model_strs import MODELS
 
 share_target = Blueprint("share_target", __name__)
 
@@ -43,6 +51,12 @@ def _splash_with_share_next() -> str:
     return url_for(
         ROUTES.SPLASH.SPLASH_PAGE, next=url_for(ROUTES.SHARE_TARGET.SHARE_ADD)
     )
+
+
+def _title_prefill(pending: PendingShare) -> str:
+    """Shared title (else the link's hostname), cut to the URL title max length."""
+    title = pending.title.strip() or urlsplit(pending.url).hostname or ""
+    return title[: CONSTANTS.URLS.MAX_URL_TITLE_LENGTH]
 
 
 def _no_store(response: Response) -> Response:
@@ -112,18 +126,27 @@ def share_add() -> Response:
         return _no_store(redirect(url_for(ROUTES.SPLASH.SPLASH_PAGE)))
 
     pending = peek_pending_share()
-    share_state = (
-        SHARE_TARGET_KIND_LINK
-        if pending is not None and pending.kind == "link"
-        else SHARE_TARGET_KIND_NO_LINK
-    )
-    return _no_store(
-        make_response(
-            render_template(
-                _SHARE_PAGE_TEMPLATE, is_share_page=True, share_state=share_state
-            )
+    link_pending = pending is not None and pending.kind == SHARE_TARGET_KIND_LINK
+    context: dict[str, Any] = {
+        "is_share_page": True,
+        "share_state": (
+            SHARE_TARGET_KIND_LINK if link_pending else SHARE_TARGET_KIND_NO_LINK
+        ),
+        "signed_out_login_url": _splash_with_share_next(),
+        "share_utubs": [],
+        "share_all_locked": False,
+        "share_link_url": "",
+        "share_title_prefill": "",
+    }
+    if pending is not None and link_pending:
+        utubs = build_share_utub_summaries()
+        context["share_utubs"] = utubs
+        context["share_all_locked"] = bool(utubs) and all(
+            utub[MODELS.IS_LOCKED] for utub in utubs
         )
-    )
+        context["share_link_url"] = pending.url
+        context["share_title_prefill"] = _title_prefill(pending)
+    return _no_store(make_response(render_template(_SHARE_PAGE_TEMPLATE, **context)))
 
 
 @share_target.route("/share/done", methods=["POST"])

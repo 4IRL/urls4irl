@@ -12,11 +12,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="URLS4IRL">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-{% if is_short_link_page or is_invite_page %}
+{% if is_short_link_page or is_invite_page or is_share_page %}
 <meta name="robots" content="noindex, nofollow">
 {% endif %}
 {% block scripts_for_login %}
-{% if current_user.is_authenticated and current_user.email_validated and not (is_short_link_page or is_invite_page) %}
+{% if current_user.is_authenticated and current_user.email_validated and not (is_short_link_page or is_invite_page or is_share_page) %}
 <meta http-equiv="refresh" content="{{ CONSTANTS.CONFIG.SESSION_LIFETIME }}">
 {% endif %}
 {# Rendered for all users (including unauthenticated) because JSON splash POST routes need CSRF protection #}

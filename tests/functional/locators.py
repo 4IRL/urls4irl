@@ -1019,6 +1019,32 @@ class ShortLinkPageLocators(GenericPageLocator):
     VALID_LINK_HEADING = "#shortLinkHeading"
 
 
+class SharePageLocators(GenericPageLocator):
+    """A collector class for the standalone share screen (``/share/add``)"""
+
+    MAIN = "#ShareMain"
+    HEADING = "#ShareHeading"
+    LINK_CARD = "#ShareLinkCard"
+    LINK_URL = "#ShareLinkUrl"
+    NO_LINK_CARD = "#ShareNoLinkCard"
+    NO_UTUBS_CARD = "#ShareNoUtubsCard"
+    ALL_LOCKED_CARD = "#ShareAllLockedCard"
+    OPEN_APP = "#ShareOpenApp"
+    PICKER = "#SharePicker"
+    SEARCH = "#ShareSearch"
+    UTUB_LIST = "#ShareUtubList"
+    UTUBS_DATA = "#share-utubs-data"
+    FORM = "#ShareForm"
+    TITLE_INPUT = "#ShareTitle"
+    TAGS_INPUT = "#ShareTags"
+    SAVE = "#ShareSave"
+    FORM_NOTE = "#ShareFormNote"
+    LIVE_REGION = "#ShareLiveRegion"
+    EXPIRED = "#ShareExpired"
+    EXPIRED_HEADING = "#ShareExpiredHeading"
+    EXPIRED_LOGIN = "#ShareExpiredLogin"
+
+
 class InvitePageLocators(GenericPageLocator):
     """A collector class for the public UTub invite page (``/invite/<token>``)"""
 
