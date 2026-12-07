@@ -561,3 +561,53 @@ def test_deleting_a_recent_search_removes_it(
 
     # It was the last entry, so the whole history list is removed from the DOM.
     expect(page.locator(HPL.CROSS_SEARCH_HISTORY_LIST)).to_have_count(0)
+
+
+_LUMINANCE_JS = """(selector) => {
+    const element = document.querySelector(selector);
+    if (!element) return null;
+    const channels = getComputedStyle(element).color.match(/[\\d.]+/g).map(Number);
+    const [red, green, blue] = channels.slice(0, 3).map((channel) => {
+        const unit = channel / 255;
+        return unit <= 0.03928 ? unit / 12.92 : Math.pow((unit + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}"""
+# On the white light-theme panel, text at least this dark is legible; the broken
+# whitesmoke text measured ~0.91.
+MAX_LIGHT_TEXT_LUMINANCE = 0.4
+
+
+def test_search_options_modal_text_is_dark_on_light_theme(
+    page: Page, logged_in_with_cross_search_data
+):
+    """
+    GIVEN the light theme and the cross-UTub search options modal open
+    WHEN the intro, a field label and a priority arrow are measured
+    THEN their text colour is dark enough to read on the white surface and the close X is not inverted
+    """
+    app, _ = logged_in_with_cross_search_data
+    _login(app=app, page=page)
+    page.evaluate("document.documentElement.setAttribute('data-theme', 'light')")
+
+    open_cross_search_via_trigger(page=page)
+    open_cross_search_settings(page=page)
+    wait_until_visible_css_selector(
+        page=page, css_selector=f"{HPL.CROSS_SEARCH_FIELD_CONTROLS} .crossSearchFieldUp"
+    )
+
+    selectors = [
+        f"{HPL.CROSS_SEARCH_SETTINGS_MODAL} .crossSearchSettingsIntro",
+        f"{HPL.CROSS_SEARCH_FIELD_CONTROLS} .crossSearchFieldLabel",
+        f"{HPL.CROSS_SEARCH_FIELD_CONTROLS} .crossSearchFieldDown",
+    ]
+    for selector in selectors:
+        luminance = page.evaluate(_LUMINANCE_JS, selector)
+        assert luminance is not None, selector
+        assert luminance < MAX_LIGHT_TEXT_LUMINANCE, f"{selector}: {luminance:.2f}"
+
+    close_filter = page.evaluate(
+        "(selector) => getComputedStyle(document.querySelector(selector)).filter",
+        f"{HPL.CROSS_SEARCH_SETTINGS_MODAL} .btn-close",
+    )
+    assert close_filter == "none"
