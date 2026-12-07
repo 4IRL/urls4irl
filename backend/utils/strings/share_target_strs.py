@@ -8,6 +8,7 @@ SHARE_TARGET_ALL_LOCKED = (
     "All your UTubs are locked. Unlock one, or create a new UTub, to add this link."
 )
 SHARE_TARGET_LOCKED_NOTICE = "That UTub is locked, so the shared link wasn't added."
+SHARE_TARGET_SEARCH_PLACEHOLDER = "Search for UTubs"
 
 # Strings the share screen TypeScript reads through ``APP_CONFIG.strings``. ``{name}``,
 # ``{n}`` and ``{tag}`` are filled in by the client.
@@ -52,3 +53,4 @@ class SHARE_TARGET_STRS:
     NO_UTUBS = SHARE_TARGET_NO_UTUBS
     ALL_LOCKED = SHARE_TARGET_ALL_LOCKED
     LOCKED_NOTICE = SHARE_TARGET_LOCKED_NOTICE
+    SEARCH_PLACEHOLDER = SHARE_TARGET_SEARCH_PLACEHOLDER

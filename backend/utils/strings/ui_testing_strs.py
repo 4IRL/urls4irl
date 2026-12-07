@@ -181,6 +181,7 @@ class UI_TEST_STRINGS:
     SHARE_TARGET_OPEN_APP = SHARE_TARGET_STRS.OPEN_APP
     SHARE_TARGET_NO_UTUBS = SHARE_TARGET_STRS.NO_UTUBS
     SHARE_TARGET_ALL_LOCKED = SHARE_TARGET_STRS.ALL_LOCKED
+    SHARE_TARGET_SEARCH_PLACEHOLDER = SHARE_TARGET_STRS.SEARCH_PLACEHOLDER
 
     # Google OAuth — reject-page copy re-exported so UI tests assert the
     # rendered banner text against the same backend source

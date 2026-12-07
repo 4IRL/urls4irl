@@ -567,6 +567,9 @@ def test_generate_strings_js_includes_share_target_strings():
         assert key in strings, f"generate_strings_js() is missing {key}"
         assert strings[key] == value
     assert "SHARE_TARGET_NO_LINK_NOTICE" not in strings
+    # Jinja-only placeholder: no TS consumer, so it is not bridged.
+    assert "SHARE_TARGET_SEARCH_PLACEHOLDER" not in strings
+    assert SHARE_TARGET_STRS.SEARCH_PLACEHOLDER == "Search for UTubs"
     for key, value in SHARE_TARGET_CLIENT_STRINGS.items():
         assert strings[key] == value
 

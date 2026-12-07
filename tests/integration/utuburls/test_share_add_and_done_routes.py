@@ -404,10 +404,12 @@ def test_share_add_link_card_utub_json_and_config(
     assert 'id="app-config"' in page
     assert 'id="ShareSearch" class="share-input" type="search"' in page
     assert 'for="ShareSearch"' in page
-    assert f'placeholder="{CONSTANTS.STRINGS.UTUB_SEARCH_PLACEHOLDER}"' in page
+    assert f'placeholder="{CONSTANTS.STRINGS.SHARE_TARGET_SEARCH_PLACEHOLDER}"' in page
+    assert 'placeholder="Search for UTubs"' in page
     assert re.search(
         r'<svg class="share-search-icon"[^>]*aria-hidden="true"', page, re.DOTALL
     )
+    assert "M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398" in page
     assert re.search(r'<script nonce="[^"]+" type="module" src="[^"]*share', page)
     utubs = _embedded_utubs(page)
     assert [utub[MODELS.ID] for utub in utubs] == [1]

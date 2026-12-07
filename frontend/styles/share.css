@@ -96,7 +96,7 @@
     font-size: var(--fs-md);
 }
 
-/* Search field: leading icon (same funnel glyph as the home UTub filter) inside
+/* Search field: leading icon (magnifying glass, as in the navbar search) inside
    the box; theme-aware token colors for icon and placeholder. */
 .share-search-wrap {
     position: relative;
