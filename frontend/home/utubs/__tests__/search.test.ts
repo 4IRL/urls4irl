@@ -42,7 +42,7 @@ const SEARCH_HTML = `
       <div class="text-input-inner-container">
         <span class="utub-search-prefix-icon" aria-hidden="true"></span>
         <input id="UTubNameSearch" type="search" value="" />
-        <label class="text-input-label" for="UTubNameSearch">Filter UTubs</label>
+        <label class="text-input-label" for="UTubNameSearch">Search for UTubs</label>
       </div>
     </div>
     <p id="UTubSearchNoResults" class="hidden"></p>

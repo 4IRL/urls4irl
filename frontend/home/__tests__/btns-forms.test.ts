@@ -444,7 +444,7 @@ describe("btns-forms", () => {
     it("does not run float-label logic for UTubNameSearch input", () => {
       document.body.innerHTML = `
         <input id="UTubNameSearch" type="search" value="" />
-        <label style="display:none;">Filter UTubs</label>
+        <label style="display:none;">Search for UTubs</label>
       `;
       const input = document.getElementById(
         "UTubNameSearch",
