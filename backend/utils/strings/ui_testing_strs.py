@@ -43,7 +43,11 @@ from backend.utils.strings.onboarding_strs import (
     ONBOARDING_CREATE_UTUB_TIP_BODY,
     ONBOARDING_CREATE_UTUB_TIP_TITLE,
 )
-from backend.utils.strings.search_strs import CROSS_SEARCH_NO_RESULTS
+from backend.utils.strings.search_strs import (
+    CROSS_SEARCH_NO_RESULTS,
+    CROSS_SEARCH_TRIGGER_CLOSE_LABEL,
+    CROSS_SEARCH_TRIGGER_OPEN_LABEL,
+)
 from backend.utils.strings.splash_form_strs import (
     CONFIRM_EMAIL_TITLE,
     GITHUB_OAUTH_LOGIN_BUTTON_TEXT,
@@ -341,6 +345,9 @@ class UI_TEST_STRINGS:
     )
     # Asserted rendered no-results text — locked to the backend source constant.
     CROSS_SEARCH_NO_RESULTS_TEXT = CROSS_SEARCH_NO_RESULTS
+    # Asserted aria-labels of the in-overlay back arrow and the navbar trigger.
+    CROSS_SEARCH_BACK_LABEL = CROSS_SEARCH_TRIGGER_CLOSE_LABEL
+    CROSS_SEARCH_TRIGGER_LABEL = CROSS_SEARCH_TRIGGER_OPEN_LABEL
 
     TAG_FILTER_NO_URLS = TAG_FILTER_NO_RESULTS
     # Tag permission refusal reasons (tooltip, tap note and banner text).

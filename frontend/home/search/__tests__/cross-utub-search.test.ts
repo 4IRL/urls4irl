@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { APP_CONFIG } from "../../../lib/config.js";
 import { UI_EVENTS } from "../../../types/metrics-events.js";
+import { resetSearchEntryState } from "../search-entry.js";
 import {
   CROSS_UTUB_SEARCH_CLOSE_TARGET,
   CROSS_UTUB_SEARCH_CLOSE_TRIGGER,
@@ -68,9 +69,8 @@ vi.mock("../../utubs/list-preferences.js", () => ({
 const $ = window.jQuery;
 
 const SEARCH_MODE_HTML = `
-  <button id="toCrossUtubSearch" class="hidden">
+  <button id="toCrossUtubSearch" class="hidden" aria-label="Search across your UTubs" aria-expanded="false">
     <span id="crossSearchTriggerOpenIcon"></span>
-    <span id="crossSearchTriggerCloseIcon" class="hidden"></span>
   </button>
   <button id="navReturnHome" class="hidden"></button>
   <div id="leftPanel" class="panel"></div>
@@ -79,6 +79,7 @@ const SEARCH_MODE_HTML = `
   <button id="toMembers"></button>
   <button id="toTags"></button>
   <div id="crossUtubSearchMode" class="cross-search-hidden">
+    <button id="crossUtubSearchBack" type="button"></button>
     <div id="crossUtubSearchInputWrap"><input id="crossUtubSearchInput" type="search" /><button id="crossUtubSearchClear" class="hidden"></button></div>
     <button id="crossUtubSearchSubmit" disabled><span class="crossSearchSubmitIcon"></span><span class="crossSearchRefreshIcon hidden"></span></button>
     <div id="crossUtubSearchFieldControls"></div>
@@ -87,6 +88,7 @@ const SEARCH_MODE_HTML = `
     <p id="crossUtubSearchNoResults" class="hidden"></p>
     <p id="crossUtubSearchShortQuery" class="hidden"></p>
   </div>
+  <div id="crossUtubSearchSettingsModal"></div>
 `;
 
 function buildDoneXhr(results: unknown[]): JQuery.jqXHR {
@@ -126,8 +128,10 @@ describe("cross-utub-search — mode mechanics", () => {
     // Reset module-scoped search-mode state between tests.
     const { exitCrossUtubSearchMode } = await import("../cross-utub-search.js");
     exitCrossUtubSearchMode({
-      trigger: CROSS_UTUB_SEARCH_CLOSE_TRIGGER.ESCAPE_KEY,
+      trigger: CROSS_UTUB_SEARCH_CLOSE_TRIGGER.HISTORY_NAV,
     });
+    history.replaceState(null, "", "/");
+    resetSearchEntryState();
   });
 
   afterEach(() => {
@@ -548,38 +552,43 @@ describe("cross-utub-search — mode mechanics", () => {
     );
   });
 
-  it("(f) the navbar trigger morphs to its close glyph on open and back on close", async () => {
+  it("(f) the navbar trigger stays a plain magnifier and only aria-expanded tracks open/close", async () => {
     const { initCrossUtubSearch, enterCrossUtubSearchMode } =
       await import("../cross-utub-search.js");
     initCrossUtubSearch();
 
-    // Closed: open glyph shown, close glyph hidden, open aria-label.
-    const openIcon = $("#crossSearchTriggerOpenIcon");
-    const closeIcon = $("#crossSearchTriggerCloseIcon");
-    expect(openIcon.hasClass("hidden")).toBe(false);
-    expect(closeIcon.hasClass("hidden")).toBe(true);
+    const trigger = $("#toCrossUtubSearch");
+    expect(trigger.attr("aria-expanded")).toBe("false");
 
     enterCrossUtubSearchMode();
-    expect(openIcon.hasClass("hidden")).toBe(true);
-    expect(closeIcon.hasClass("hidden")).toBe(false);
-    expect($("#toCrossUtubSearch").attr("aria-label")).toBe(
-      APP_CONFIG.strings.CROSS_SEARCH_TRIGGER_CLOSE_LABEL,
-    );
-    // The bordered "called-out" styling applies only while open (Close state).
-    expect(
-      $("#toCrossUtubSearch").hasClass("navbar-cross-search--active"),
-    ).toBe(true);
+    expect(trigger.attr("aria-expanded")).toBe("true");
+    expect($("#crossSearchTriggerOpenIcon").hasClass("hidden")).toBe(false);
+    expect(trigger.attr("aria-label")).toBe("Search across your UTubs");
 
     const event = $.Event("keydown.crossSearchEsc", { key: "Escape" });
     $(document).trigger(event);
-    expect(openIcon.hasClass("hidden")).toBe(false);
-    expect(closeIcon.hasClass("hidden")).toBe(true);
-    expect($("#toCrossUtubSearch").attr("aria-label")).toBe(
-      APP_CONFIG.strings.CROSS_SEARCH_TRIGGER_OPEN_LABEL,
+    expect(trigger.attr("aria-expanded")).toBe("false");
+  });
+
+  it("(f1) the back arrow closes search with the back_arrow trigger and returns focus to the trigger", async () => {
+    const { emit } = await import("../../../lib/metrics-client.js");
+    const { initCrossUtubSearch, enterCrossUtubSearchMode } =
+      await import("../cross-utub-search.js");
+    initCrossUtubSearch();
+    enterCrossUtubSearchMode();
+    (emit as unknown as ReturnType<typeof vi.fn>).mockClear();
+
+    $("#crossUtubSearchBack").trigger("click");
+
+    expect($("#crossUtubSearchMode").hasClass("cross-search-hidden")).toBe(
+      true,
     );
-    expect(
-      $("#toCrossUtubSearch").hasClass("navbar-cross-search--active"),
-    ).toBe(false);
+    expect(emit).toHaveBeenCalledWith({
+      event: UI_EVENTS.UI_CROSS_UTUB_SEARCH_CLOSE,
+      target: CROSS_UTUB_SEARCH_CLOSE_TARGET.CROSS_UTUB,
+      trigger: CROSS_UTUB_SEARCH_CLOSE_TRIGGER.BACK_ARROW,
+    });
+    expect(document.activeElement === $("#toCrossUtubSearch")[0]).toBe(true);
   });
 
   it("(f2) the submit button is disabled when empty and enabled once text is typed", async () => {
@@ -831,7 +840,7 @@ describe("cross-utub-search — mode mechanics", () => {
   });
 
   it("(g3) clicking a result card records the search in browser history before navigating", async () => {
-    const pushStateSpy = vi.spyOn(window.history, "pushState");
+    const replaceStateSpy = vi.spyOn(window.history, "replaceState");
     const { initCrossUtubSearch, enterCrossUtubSearchMode } =
       await import("../cross-utub-search.js");
     initCrossUtubSearch();
@@ -850,19 +859,19 @@ describe("cross-utub-search — mode mechanics", () => {
 
     $(`.crossSearchHitCard[data-utub-id="${targetUtubID}"]`).trigger("click");
 
-    // A crossSearch entry is pushed carrying the query + current field order so
-    // popstate can re-run it on Back.
-    expect(pushStateSpy).toHaveBeenCalledWith(
+    // The overlay's own entry becomes a crossSearch entry carrying the query +
+    // current field order so popstate can re-run it on Back (no extra entry).
+    expect(replaceStateSpy).toHaveBeenCalledWith(
       { crossSearch: { query: "cats", fields: ["url", "title", "tag"] } },
       "",
       "/home",
     );
 
-    pushStateSpy.mockRestore();
+    replaceStateSpy.mockRestore();
   });
 
   it("(g4) the already-active fast-path also pushes a UTub entry so Back lands on the search entry", async () => {
-    const pushStateSpy = vi.spyOn(window.history, "pushState");
+    const replaceStateSpy = vi.spyOn(window.history, "replaceState");
     const { getState } = await import("../../../store/app-store.js");
     const { pushUTubHistoryState } = await import("../../utubs/selectors.js");
     const { initCrossUtubSearch, enterCrossUtubSearchMode } =
@@ -886,14 +895,14 @@ describe("cross-utub-search — mode mechanics", () => {
 
     $(`.crossSearchHitCard[data-utub-id="${targetUtubID}"]`).trigger("click");
 
-    expect(pushStateSpy).toHaveBeenCalledWith(
+    expect(replaceStateSpy).toHaveBeenCalledWith(
       { crossSearch: { query: "cats", fields: ["url", "title", "tag"] } },
       "",
       "/home",
     );
     expect(pushUTubHistoryState).toHaveBeenCalledWith(targetUtubID);
 
-    pushStateSpy.mockRestore();
+    replaceStateSpy.mockRestore();
   });
 
   it("(g5) restoreCrossUtubSearchFromHistory re-opens the mode and re-runs the saved query with its fields", async () => {
@@ -974,5 +983,249 @@ describe("cross-utub-search — mode mechanics", () => {
     // The corner-icon handler stops propagation, so the card's navigate handler
     // never runs and the source UTub is not selected.
     expect(selectUTub).not.toHaveBeenCalled();
+  });
+});
+
+describe("cross-utub-search — browser history entry", () => {
+  let pushSpy: ReturnType<typeof vi.spyOn>;
+  let backSpy: ReturnType<typeof vi.spyOn>;
+  let modalStub: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    document.body.innerHTML = SEARCH_MODE_HTML;
+    vi.clearAllMocks();
+    const { exitCrossUtubSearchMode } = await import("../cross-utub-search.js");
+    exitCrossUtubSearchMode({
+      trigger: CROSS_UTUB_SEARCH_CLOSE_TRIGGER.HISTORY_NAV,
+    });
+    resetSearchEntryState();
+    history.replaceState({ UTubID: 4, mobilePanel: "urls" }, "", "/home");
+    pushSpy = vi.spyOn(window.history, "pushState");
+    backSpy = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    modalStub = vi.fn();
+    ($.fn as unknown as Record<string, unknown>).modal = modalStub;
+  });
+
+  afterEach(() => {
+    pushSpy.mockRestore();
+    backSpy.mockRestore();
+    document.body.innerHTML = "";
+  });
+
+  it("opening pushes exactly one entry; the back arrow pops it exactly once", async () => {
+    const { initCrossUtubSearch, enterCrossUtubSearchMode } =
+      await import("../cross-utub-search.js");
+    initCrossUtubSearch();
+
+    enterCrossUtubSearchMode();
+    expect(pushSpy).toHaveBeenCalledTimes(1);
+    expect(history.state.crossSearchOpen).toBe(true);
+
+    $("#crossUtubSearchBack").trigger("click");
+    expect(backSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["Escape key", "escape"],
+    ["navbar trigger", "trigger"],
+    ["Return Home", "home"],
+  ])("closing via the %s pops the entry once", async (_label, how) => {
+    const {
+      initCrossUtubSearch,
+      enterCrossUtubSearchMode,
+      exitCrossUtubSearchMode,
+    } = await import("../cross-utub-search.js");
+    initCrossUtubSearch();
+    enterCrossUtubSearchMode();
+
+    if (how === "escape") {
+      $(document).trigger($.Event("keydown.crossSearchEsc", { key: "Escape" }));
+    } else if (how === "trigger") {
+      $("#toCrossUtubSearch").trigger("click");
+    } else {
+      exitCrossUtubSearchMode({
+        trigger: CROSS_UTUB_SEARCH_CLOSE_TRIGGER.RETURN_HOME,
+      });
+    }
+
+    expect(backSpy).toHaveBeenCalledTimes(1);
+    expect($("#crossUtubSearchMode").hasClass("cross-search-hidden")).toBe(
+      true,
+    );
+  });
+
+  it("deck-switch and result-nav closes strip the marker in place and never call back()", async () => {
+    const {
+      initCrossUtubSearch,
+      enterCrossUtubSearchMode,
+      exitCrossUtubSearchMode,
+    } = await import("../cross-utub-search.js");
+    initCrossUtubSearch();
+
+    for (const trigger of [
+      CROSS_UTUB_SEARCH_CLOSE_TRIGGER.DECK_SWITCH,
+      CROSS_UTUB_SEARCH_CLOSE_TRIGGER.RESULT_NAV,
+    ]) {
+      enterCrossUtubSearchMode();
+      exitCrossUtubSearchMode({ trigger });
+      expect("crossSearchOpen" in history.state).toBe(false);
+    }
+    expect(backSpy).not.toHaveBeenCalled();
+  });
+
+  it("a browser Back past the overlay closes it with history_nav and does not pop again", async () => {
+    const { emit } = await import("../../../lib/metrics-client.js");
+    const {
+      initCrossUtubSearch,
+      enterCrossUtubSearchMode,
+      handleCrossSearchPopstate,
+    } = await import("../cross-utub-search.js");
+    initCrossUtubSearch();
+    enterCrossUtubSearchMode();
+    (emit as unknown as ReturnType<typeof vi.fn>).mockClear();
+
+    const result = handleCrossSearchPopstate({
+      state: { UTubID: 4, mobilePanel: "urls" },
+    });
+
+    expect(result.outcome).toBe("closed");
+    expect(backSpy).not.toHaveBeenCalled();
+    expect($("#crossUtubSearchMode").hasClass("cross-search-hidden")).toBe(
+      true,
+    );
+    expect(emit).toHaveBeenCalledWith({
+      event: UI_EVENTS.UI_CROSS_UTUB_SEARCH_CLOSE,
+      target: CROSS_UTUB_SEARCH_CLOSE_TARGET.CROSS_UTUB,
+      trigger: CROSS_UTUB_SEARCH_CLOSE_TRIGGER.HISTORY_NAV,
+    });
+  });
+
+  it("the popstate from our own back() is swallowed once, then normal handling resumes", async () => {
+    const {
+      initCrossUtubSearch,
+      enterCrossUtubSearchMode,
+      handleCrossSearchPopstate,
+    } = await import("../cross-utub-search.js");
+    initCrossUtubSearch();
+    enterCrossUtubSearchMode();
+    $("#crossUtubSearchBack").trigger("click");
+
+    const first = handleCrossSearchPopstate({
+      state: { UTubID: 4, mobilePanel: "urls" },
+    });
+    const second = handleCrossSearchPopstate({
+      state: { UTubID: 4, mobilePanel: "urls" },
+    });
+
+    expect(first.outcome).toBe("handled");
+    expect(second.outcome).toBe("ignored");
+  });
+
+  it("Back from the options modal closes only the modal; the next Back closes the overlay", async () => {
+    const {
+      initCrossUtubSearch,
+      enterCrossUtubSearchMode,
+      handleCrossSearchPopstate,
+      isCrossUtubSearchActive,
+    } = await import("../cross-utub-search.js");
+    initCrossUtubSearch();
+    enterCrossUtubSearchMode();
+    const overlayState = history.state;
+    $("#crossUtubSearchSettingsModal").trigger("show.bs.modal");
+    expect(history.state.crossSearchOptionsOpen).toBe(true);
+    expect(pushSpy).toHaveBeenCalledTimes(2);
+
+    const modalPop = handleCrossSearchPopstate({ state: overlayState });
+    expect(modalPop.outcome).toBe("handled");
+    expect(modalStub).toHaveBeenCalledWith("hide");
+    expect(isCrossUtubSearchActive()).toBe(true);
+    // The hide the pop triggered finds its entry already released.
+    $("#crossUtubSearchSettingsModal").trigger("hide.bs.modal");
+    expect(backSpy).not.toHaveBeenCalled();
+
+    const overlayPop = handleCrossSearchPopstate({
+      state: { UTubID: 4, mobilePanel: "urls" },
+    });
+    expect(overlayPop.outcome).toBe("closed");
+    expect(isCrossUtubSearchActive()).toBe(false);
+  });
+
+  it("closing the options modal in-page pops its entry once and leaves the overlay open", async () => {
+    const {
+      initCrossUtubSearch,
+      enterCrossUtubSearchMode,
+      handleCrossSearchPopstate,
+      isCrossUtubSearchActive,
+    } = await import("../cross-utub-search.js");
+    initCrossUtubSearch();
+    enterCrossUtubSearchMode();
+    const overlayState = history.state;
+    $("#crossUtubSearchSettingsModal").trigger("show.bs.modal");
+
+    $("#crossUtubSearchSettingsModal").trigger("hide.bs.modal");
+    expect(backSpy).toHaveBeenCalledTimes(1);
+
+    const swallowed = handleCrossSearchPopstate({ state: overlayState });
+    expect(swallowed.outcome).toBe("handled");
+    expect(isCrossUtubSearchActive()).toBe(true);
+  });
+
+  it("Escape that a modal already consumed (default prevented) does not close the search", async () => {
+    const {
+      initCrossUtubSearch,
+      enterCrossUtubSearchMode,
+      isCrossUtubSearchActive,
+    } = await import("../cross-utub-search.js");
+    initCrossUtubSearch();
+    enterCrossUtubSearchMode();
+
+    const escape = $.Event("keydown.crossSearchEsc", { key: "Escape" });
+    escape.preventDefault();
+    $(document).trigger(escape);
+
+    expect(isCrossUtubSearchActive()).toBe(true);
+    expect(backSpy).not.toHaveBeenCalled();
+  });
+
+  it("Forward onto the overlay's own entry reopens it without pushing", async () => {
+    const {
+      initCrossUtubSearch,
+      handleCrossSearchPopstate,
+      isCrossUtubSearchActive,
+    } = await import("../cross-utub-search.js");
+    initCrossUtubSearch();
+    history.replaceState(
+      { UTubID: 4, mobilePanel: "urls", crossSearchOpen: true },
+      "",
+      "/home",
+    );
+    pushSpy.mockClear();
+
+    const result = handleCrossSearchPopstate({ state: history.state });
+
+    expect(result.outcome).toBe("handled");
+    expect(isCrossUtubSearchActive()).toBe(true);
+    expect(pushSpy).not.toHaveBeenCalled();
+  });
+
+  it("a result click turns the overlay entry into the results entry (no back, no extra push)", async () => {
+    const { initCrossUtubSearch, enterCrossUtubSearchMode } =
+      await import("../cross-utub-search.js");
+    initCrossUtubSearch();
+    enterCrossUtubSearchMode();
+    pushSpy.mockClear();
+
+    $("#crossUtubSearchInput").val("cats");
+    $("#crossUtubSearchResults").html(
+      '<div class="crossSearchHitCard" data-utub-id="7" data-utub-url-id="42"></div>',
+    );
+    $(document.body).append(
+      '<div class="UTubSelector" utubid="7"></div><div class="urlRow" utuburlid="42"></div>',
+    );
+    $('.crossSearchHitCard[data-utub-id="7"]').trigger("click");
+
+    expect(history.state.crossSearch.query).toBe("cats");
+    expect(backSpy).not.toHaveBeenCalled();
+    expect(pushSpy).not.toHaveBeenCalled();
   });
 });

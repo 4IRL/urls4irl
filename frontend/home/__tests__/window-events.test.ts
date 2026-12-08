@@ -38,6 +38,9 @@ const mockSetMemberDeckWhenNoUTubSelected = vi.fn();
 const mockSetTagDeckSubheaderWhenNoUTubSelected = vi.fn();
 const mockExitCrossUtubSearchMode = vi.fn();
 const mockIsCrossUtubSearchActive = vi.fn(() => false);
+const mockHandleCrossSearchPopstate = vi.fn((): unknown => ({
+  outcome: "ignored",
+}));
 const mockRestoreCrossUtubSearchFromHistory = vi.fn();
 const mockEmit = vi.fn();
 const mockOpenTagSheet = vi.fn();
@@ -137,6 +140,7 @@ vi.mock("../search/cross-utub-search.js", () => ({
   exitCrossUtubSearchMode: (...args: unknown[]) =>
     mockExitCrossUtubSearchMode(...args),
   isCrossUtubSearchActive: () => mockIsCrossUtubSearchActive(),
+  handleCrossSearchPopstate: () => mockHandleCrossSearchPopstate(),
   restoreCrossUtubSearchFromHistory: (...args: unknown[]) =>
     mockRestoreCrossUtubSearchFromHistory(...args),
 }));
@@ -176,6 +180,7 @@ describe("window-events", () => {
     // clearAllMocks does not reset implementations set via vi.fn(impl), but it
     // also does not reset a later .mockReturnValue — pin the default each test.
     mockIsCrossUtubSearchActive.mockReturnValue(false);
+    mockHandleCrossSearchPopstate.mockReturnValue({ outcome: "ignored" });
     mockIsTagSheetOpen.mockReturnValue(false);
     mockGetTagSheetOriginPanel.mockReturnValue(null);
     mockConsumeTagSheetSelfBackClose.mockReturnValue(false);
@@ -345,6 +350,44 @@ describe("window-events", () => {
         pop(null);
 
         expect(mockConsumeTagSheetSelfBackClose).not.toHaveBeenCalled();
+      });
+    });
+
+    describe("cross-UTub search layer", () => {
+      it("stops when the search layer handled the pop", () => {
+        mockHandleCrossSearchPopstate.mockReturnValue({ outcome: "handled" });
+
+        popstateHandler!(new PopStateEvent("popstate", { state: null }));
+
+        expect(mockResetHomePageToInitialState).not.toHaveBeenCalled();
+        expect(mockBeginPopstateClose).not.toHaveBeenCalled();
+      });
+
+      it("stops when the pop closed the overlay and landed on its base entry", () => {
+        mockHandleCrossSearchPopstate.mockReturnValue({
+          outcome: "closed",
+          baseState: { UTubID: 4, mobilePanel: "urls" },
+        });
+
+        popstateHandler!(
+          new PopStateEvent("popstate", {
+            state: { UTubID: 4, mobilePanel: "urls" },
+          }),
+        );
+
+        expect(mockGetUTubInfo).not.toHaveBeenCalled();
+        expect(mockBeginPopstateClose).not.toHaveBeenCalled();
+      });
+
+      it("keeps handling when the pop closed the overlay but landed elsewhere", () => {
+        mockHandleCrossSearchPopstate.mockReturnValue({
+          outcome: "closed",
+          baseState: { UTubID: 4, mobilePanel: "urls" },
+        });
+
+        popstateHandler!(new PopStateEvent("popstate", { state: null }));
+
+        expect(mockResetHomePageToInitialState).toHaveBeenCalled();
       });
     });
 

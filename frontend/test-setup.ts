@@ -651,8 +651,6 @@ const appConfig = {
     CROSS_SEARCH_FIELD_TAG: "Tag",
     CROSS_SEARCH_HISTORY_HEADING: "Recent searches",
     CROSS_SEARCH_HISTORY_CLEAR: "Clear",
-    CROSS_SEARCH_TRIGGER_OPEN_LABEL: "Search across your UTubs",
-    CROSS_SEARCH_TRIGGER_CLOSE_LABEL: "Close search",
     CROSS_SEARCH_SUBMIT_LABEL: "Search across your UTubs",
     CROSS_SEARCH_REFRESH_LABEL: "Refresh these search results",
     CONFIRM_EMAIL_RESEND_COOLDOWN: "Sent — resend in a minute",

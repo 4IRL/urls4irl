@@ -1,4 +1,4 @@
-from playwright.sync_api import Page
+from playwright.sync_api import Page, expect
 
 from tests.functional.locators import HomePageLocators as HPL
 from tests.functional.playwright_utils import (
@@ -45,6 +45,14 @@ def open_cross_search_settings(*, page: Page) -> None:
     wait_until_visible_css_selector(
         page=page, css_selector=HPL.CROSS_SEARCH_SETTINGS_MODAL
     )
+    # Bootstrap ignores hide() until its fade-in finishes; wait for full opacity
+    # so a following Escape/Back is not swallowed mid-transition.
+    expect(page.locator(HPL.CROSS_SEARCH_SETTINGS_MODAL)).to_have_css("opacity", "1")
+    # Bootstrap moves focus into the modal when the show completes; Escape is
+    # handled on the modal element, so it only works once focus is inside.
+    expect(
+        page.locator(f"{HPL.CROSS_SEARCH_SETTINGS_MODAL}:focus-within")
+    ).to_have_count(1)
 
 
 def type_cross_search_query(*, page: Page, term: str) -> None:

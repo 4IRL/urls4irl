@@ -291,32 +291,40 @@
     border-color: var(--deckSelectionGreen);
 }
 
-#crossUtubSearchClose {
+/* Leading back arrow: the visible way out of search. A 2.75rem (44px) touch
+   target; the glyph takes the primary text token so it reads in both themes. */
+#crossUtubSearchBack {
     flex: 0 0 auto;
     display: flex;
     align-items: center;
     justify-content: center;
     width: 2.75rem;
     height: 2.75rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
     padding: 0;
-    font-size: var(--fs-2xl);
     line-height: 1;
     background: none;
     border: none;
     border-radius: var(--radius-sm);
     cursor: pointer;
-    color: var(--cardURLTextColor);
+    color: var(--textPrimary);
     transition: color 0.15s ease, background-color 0.15s ease;
 }
 
+#crossUtubSearchBack svg {
+    width: 24px;
+    height: 24px;
+}
+
 @media not all and (any-pointer: coarse) {
-    #crossUtubSearchClose:hover {
-        color: var(--textPrimary);
+    #crossUtubSearchBack:hover {
+        color: var(--deckSelectionGreen);
         background-color: var(--cardBackgroundColor);
     }
 }
 
-#crossUtubSearchClose:focus-visible {
+#crossUtubSearchBack:focus-visible {
     outline: 2px solid var(--deckSelectionGreen);
     outline-offset: 2px;
 }
@@ -672,8 +680,7 @@
         height: 2.75rem;
     }
 
-    .crossSearchHistoryRow,
-    #crossUtubSearchClose {
+    .crossSearchHistoryRow {
         min-height: 2.75rem;
     }
 

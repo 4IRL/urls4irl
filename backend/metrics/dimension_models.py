@@ -202,6 +202,7 @@ class _DimCrossUtubSearchClose(UIBaseDimensions):
     target: Literal["cross_utub"]
     trigger: Literal[
         "trigger_icon",
+        "back_arrow",
         "escape_key",
         "return_home",
         "deck_switch",

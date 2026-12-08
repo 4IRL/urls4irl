@@ -32,10 +32,12 @@ import { setMemberDeckWhenNoUTubSelected } from "./members/deck.js";
 import { setTagDeckSubheaderWhenNoUTubSelected } from "./tags/deck.js";
 import { showURLDeckBannerError } from "./urls/deck.js";
 import {
-  exitCrossUtubSearchMode,
+  handleCrossSearchPopstate,
   isCrossUtubSearchActive,
   restoreCrossUtubSearchFromHistory,
+  exitCrossUtubSearchMode,
 } from "./search/cross-utub-search.js";
+import { stripStaleSearchMarkers } from "./search/search-entry.js";
 import {
   CROSS_UTUB_SEARCH_CLOSE_TRIGGER,
   MOBILE_NAV_TRIGGER,
@@ -248,6 +250,18 @@ function handlePopState(event: PopStateEvent): void {
   // rebuilds the UTub, which would reset selectedTagIDs and wipe the filter.
   // Genuine Back/Forward navigations leave the flag false and fall through.
   if (consumeTagSheetSelfBackClose()) return;
+
+  // The search overlay and its options modal each own one history entry: Back
+  // closes the modal first, then the overlay, and never reaches the page beneath
+  // unless the pop genuinely landed somewhere else.
+  const searchPop = handleCrossSearchPopstate({ state: event.state });
+  if (searchPop.outcome === "handled") return;
+  if (
+    searchPop.outcome === "closed" &&
+    isSameBaseState({ base: searchPop.baseState, destination: event.state })
+  ) {
+    return;
+  }
 
   const generation = ++_popstateGeneration;
   // Bracket the FULL invocation (DD-19): any closeTagSheet() this handler
@@ -468,6 +482,9 @@ function handlePopState(event: PopStateEvent): void {
 // The panelSettingsSheetOpen history key is ignored here on purpose: a reload
 // never reopens the sheet, and a keyed entry behaves as its base entry.
 function handlePageShow(): void {
+  // A reload lands on an entry that may still carry the search markers while no
+  // overlay is open; strip them in place so nothing reopens and no entry is added.
+  if (!isCrossUtubSearchActive()) stripStaleSearchMarkers();
   setUTubEventListenersOnInitialPageLoad();
   setCreateUTubEventListeners();
 
