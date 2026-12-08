@@ -28,7 +28,7 @@
     {# The trigger stays a plain magnifier in both states (the in-overlay back arrow
        is the one visible close affordance); it still toggles search closed and
        reports the state through aria-expanded. #}
-    <button class="navbar-cross-search hidden" id="toCrossUtubSearch" aria-label="{{ CONSTANTS.STRINGS.CROSS_SEARCH_TRIGGER_OPEN_LABEL }}"
+    <button class="navbar-cross-search hidden" id="toCrossUtubSearch" aria-label="{{ CONSTANTS.STRINGS.CROSS_SEARCH_TRIGGER_OPEN_LABEL }}" title="{{ CONSTANTS.STRINGS.CROSS_SEARCH_TRIGGER_OPEN_LABEL }}"
         aria-controls="crossUtubSearchMode" aria-expanded="false">
         <span id="crossSearchTriggerOpenIcon">
             <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" fill="currentColor" class="bi bi-search"

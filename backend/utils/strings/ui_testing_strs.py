@@ -45,6 +45,7 @@ from backend.utils.strings.onboarding_strs import (
 )
 from backend.utils.strings.search_strs import (
     CROSS_SEARCH_NO_RESULTS,
+    CROSS_SEARCH_PLACEHOLDER,
     CROSS_SEARCH_TRIGGER_CLOSE_LABEL,
     CROSS_SEARCH_TRIGGER_OPEN_LABEL,
 )
@@ -348,6 +349,7 @@ class UI_TEST_STRINGS:
     # Asserted aria-labels of the in-overlay back arrow and the navbar trigger.
     CROSS_SEARCH_BACK_LABEL = CROSS_SEARCH_TRIGGER_CLOSE_LABEL
     CROSS_SEARCH_TRIGGER_LABEL = CROSS_SEARCH_TRIGGER_OPEN_LABEL
+    CROSS_SEARCH_INPUT_PLACEHOLDER = CROSS_SEARCH_PLACEHOLDER
 
     TAG_FILTER_NO_URLS = TAG_FILTER_NO_RESULTS
     # Tag permission refusal reasons (tooltip, tap note and banner text).

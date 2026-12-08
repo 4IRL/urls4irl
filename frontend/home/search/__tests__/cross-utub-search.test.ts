@@ -69,7 +69,7 @@ vi.mock("../../utubs/list-preferences.js", () => ({
 const $ = window.jQuery;
 
 const SEARCH_MODE_HTML = `
-  <button id="toCrossUtubSearch" class="hidden" aria-label="Search across your UTubs" aria-expanded="false">
+  <button id="toCrossUtubSearch" class="hidden" aria-label="Search all UTubs" aria-expanded="false">
     <span id="crossSearchTriggerOpenIcon"></span>
   </button>
   <button id="navReturnHome" class="hidden"></button>
@@ -563,7 +563,7 @@ describe("cross-utub-search — mode mechanics", () => {
     enterCrossUtubSearchMode();
     expect(trigger.attr("aria-expanded")).toBe("true");
     expect($("#crossSearchTriggerOpenIcon").hasClass("hidden")).toBe(false);
-    expect(trigger.attr("aria-label")).toBe("Search across your UTubs");
+    expect(trigger.attr("aria-label")).toBe("Search all UTubs");
 
     const event = $.Event("keydown.crossSearchEsc", { key: "Escape" });
     $(document).trigger(event);

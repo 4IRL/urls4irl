@@ -644,7 +644,7 @@ const appConfig = {
     CROSS_SEARCH_NO_RESULTS: "No results found across your UTubs",
     CROSS_SEARCH_SHORT_QUERY:
       "Type a search and press Enter or the search button",
-    CROSS_SEARCH_PLACEHOLDER: "Search all your UTubs",
+    CROSS_SEARCH_PLACEHOLDER: "Search all UTubs",
     CROSS_SEARCH_COUNT_TEMPLATE: "{{ count }} results across {{ utubs }} UTubs",
     CROSS_SEARCH_FIELD_URL: "URL",
     CROSS_SEARCH_FIELD_TITLE: "Title",
@@ -661,7 +661,7 @@ const appConfig = {
     UTUB_IS_LOCKED: "This UTub is locked and cannot be modified.",
     UTUB_UNLOCKED_ANNOUNCEMENT: "This UTub has been unlocked.",
     UTUB_SEARCH_NO_RESULTS: "No UTubs found",
-    UTUB_SEARCH_PLACEHOLDER: "Search for UTubs",
+    UTUB_SEARCH_PLACEHOLDER: "Filter UTubs",
     UTUB_SEARCH_COUNT_TEMPLATE: "{{ visible }} of {{ total }} UTubs shown",
     MEMBER_SEARCH_NO_RESULTS: "No members found",
     MEMBER_SEARCH_PLACEHOLDER: "Filter members",

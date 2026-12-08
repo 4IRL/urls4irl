@@ -336,7 +336,11 @@ def test_trigger_morphs_to_close_glyph_while_open(
     expect(page.locator(HPL.CROSS_SEARCH_TRIGGER_OPEN_ICON).first).to_be_visible()
     expect(trigger).to_have_attribute("aria-expanded", "true")
     expect(trigger).to_have_attribute("aria-label", UTS.CROSS_SEARCH_TRIGGER_LABEL)
+    expect(trigger).to_have_attribute("title", UTS.CROSS_SEARCH_TRIGGER_LABEL)
     expect(page.locator(HPL.CROSS_SEARCH_BACK)).to_be_visible()
+    expect(page.locator(HPL.CROSS_SEARCH_INPUT)).to_have_attribute(
+        "placeholder", UTS.CROSS_SEARCH_INPUT_PLACEHOLDER
+    )
 
     wait_until_in_focus(page=page, css_selector=HPL.CROSS_SEARCH_INPUT)
     page.keyboard.press("Escape")
