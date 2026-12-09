@@ -270,7 +270,7 @@
 }
 
 #MemberSearchNoResults {
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--cardURLTextColor);
     text-align: center;
     flex: 1;
     display: flex;

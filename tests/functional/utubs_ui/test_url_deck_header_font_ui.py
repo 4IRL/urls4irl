@@ -540,3 +540,54 @@ def test_long_description_font_after_widening_viewport_matches_fresh_select(
     assert _layout_rects(page=page)["descFontPx"] == pytest.approx(
         widened_font_px, abs=0.5
     )
+
+
+_CONTRAST_JS = """(selector) => {
+    const parse = (value) => value.match(/[\\d.]+/g).map(Number);
+    const luminance = (rgb) => {
+        const [red, green, blue] = rgb.map((channel) => {
+            const unit = channel / 255;
+            return unit <= 0.03928 ? unit / 12.92 : Math.pow((unit + 0.055) / 1.055, 2.4);
+        });
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    };
+    const element = document.querySelector(selector);
+    if (!element) return null;
+    let surface = [255, 255, 255];
+    for (let node = element; node; node = node.parentElement) {
+        const channels = parse(getComputedStyle(node).backgroundColor);
+        const alpha = channels.length > 3 ? channels[3] : 1;
+        if (alpha > 0.9) {
+            surface = channels.slice(0, 3);
+            break;
+        }
+    }
+    const text = luminance(parse(getComputedStyle(element).color).slice(0, 3));
+    const background = luminance(surface);
+    return (Math.max(text, background) + 0.05) / (Math.min(text, background) + 0.05);
+}"""
+_MIN_TEXT_CONTRAST_RATIO = 4.5
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_no_description_label_is_legible_in_both_themes(
+    page: Page, create_test_urls, provide_app: Flask, theme: str
+):
+    """
+    GIVEN a UTub with no description viewed by a member in the light or dark theme
+    WHEN the "No description" label is measured against its surface
+    THEN its text contrast ratio is at least 4.5:1.
+    """
+    app = provide_app
+    user_id = 1
+    utub_user_member_of = get_utub_this_user_did_not_create(app, user_id)
+    update_utub_to_empty_desc(app, utub_user_member_of.id)
+    login_user_and_select_utub_by_utubid(
+        app=app, page=page, user_id=user_id, utub_id=utub_user_member_of.id
+    )
+    page.evaluate(f"document.documentElement.setAttribute('data-theme', '{theme}')")
+    wait_until_visible_css_selector(page=page, css_selector=HPL.LABEL_NO_DESCRIPTION)
+
+    ratio = page.evaluate(_CONTRAST_JS, HPL.LABEL_NO_DESCRIPTION)
+    assert ratio is not None
+    assert ratio >= _MIN_TEXT_CONTRAST_RATIO, f"{theme}: {ratio:.2f}"
