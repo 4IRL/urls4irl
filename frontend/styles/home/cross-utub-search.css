@@ -62,7 +62,7 @@
     margin: 0;
     padding-right: 2.25rem;
     font-weight: var(--fw-bold);
-    color: whitesmoke;
+    color: var(--textPrimary);
 }
 
 /* Top-right go-to (open-URL) icon, always visible (cards are read-only — no
@@ -155,7 +155,7 @@
    states read differently: short-query is quieter; no-results is a touch more
    prominent and carries the magnifier glyph. */
 #crossUtubSearchShortQuery {
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--cardURLTextColor);
     font-style: italic;
     text-align: center;
     margin-top: var(--space-4);
@@ -164,7 +164,7 @@
 }
 
 #crossUtubSearchNoResults {
-    color: rgba(255, 255, 255, 0.7);
+    color: var(--cardURLTextColor);
     text-align: center;
     margin-top: var(--space-6);
     padding: var(--space-4);
@@ -188,7 +188,7 @@
     z-index: 1040;
     overflow-y: auto;
     padding: var(--space-4);
-    color: whitesmoke;
+    color: var(--textPrimary);
     background-color: var(--panelBackgroundColor);
 }
 
@@ -260,7 +260,7 @@
     border: none;
     border-radius: 50%;
     cursor: pointer;
-    color: rgba(255, 255, 255, 0.55);
+    color: rgba(255, 255, 255, 0.85);
     transition: color 0.15s ease;
 }
 
@@ -291,32 +291,40 @@
     border-color: var(--deckSelectionGreen);
 }
 
-#crossUtubSearchClose {
+/* Leading back arrow: the visible way out of search. A 2.75rem (44px) touch
+   target; the glyph takes the primary text token so it reads in both themes. */
+#crossUtubSearchBack {
     flex: 0 0 auto;
     display: flex;
     align-items: center;
     justify-content: center;
     width: 2.75rem;
     height: 2.75rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
     padding: 0;
-    font-size: var(--fs-2xl);
     line-height: 1;
     background: none;
     border: none;
     border-radius: var(--radius-sm);
     cursor: pointer;
-    color: var(--cardURLTextColor);
+    color: var(--textPrimary);
     transition: color 0.15s ease, background-color 0.15s ease;
 }
 
+#crossUtubSearchBack svg {
+    width: 24px;
+    height: 24px;
+}
+
 @media not all and (any-pointer: coarse) {
-    #crossUtubSearchClose:hover {
-        color: whitesmoke;
+    #crossUtubSearchBack:hover {
+        color: var(--deckSelectionGreen);
         background-color: var(--cardBackgroundColor);
     }
 }
 
-#crossUtubSearchClose:focus-visible {
+#crossUtubSearchBack:focus-visible {
     outline: 2px solid var(--deckSelectionGreen);
     outline-offset: 2px;
 }
@@ -335,8 +343,8 @@
     line-height: 1;
     /* Subtle outline + fill so each reads as its own tappable button next to the
        input, without competing with the input itself. */
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: var(--cardBackgroundColor);
+    border: 1px solid var(--borderColor);
     border-radius: var(--radius-sm);
     cursor: pointer;
     color: var(--cardURLTextColor);
@@ -363,15 +371,15 @@
 
 @media not all and (any-pointer: coarse) {
     #crossUtubSearchSettingsBtn:hover {
-        color: whitesmoke;
+        color: var(--textPrimary);
         background-color: var(--cardBackgroundColor);
-        border-color: rgba(255, 255, 255, 0.3);
+        border-color: var(--cardURLTextColor);
     }
 
     #crossUtubSearchSubmit:not(:disabled):hover {
         color: var(--deckSelectionGreen);
         background-color: var(--cardBackgroundColor);
-        border-color: rgba(255, 255, 255, 0.3);
+        border-color: var(--cardURLTextColor);
     }
 }
 
@@ -436,7 +444,7 @@
     align-items: center;
     gap: var(--space-2);
     padding: var(--space-2) var(--space-3);
-    color: whitesmoke;
+    color: var(--textPrimary);
     background: var(--cardBackgroundColor);
     border: 1px solid var(--borderColor);
     border-radius: var(--radius-pill);
@@ -476,7 +484,7 @@
 .crossSearchFieldUp,
 .crossSearchFieldDown {
     background: none;
-    color: whitesmoke;
+    color: var(--textPrimary);
     border: 1px solid var(--borderColor);
     border-radius: var(--radius-sm);
     cursor: pointer;
@@ -532,7 +540,7 @@
 #crossUtubSearchHistoryClear {
     flex: 0 0 auto;
     background: none;
-    color: whitesmoke;
+    color: var(--textPrimary);
     border: 1px solid var(--borderColor);
     border-radius: var(--radius-sm);
     padding: 1px var(--space-2);
@@ -578,7 +586,7 @@
     flex: 1;
     min-width: 0;
     text-align: left;
-    color: whitesmoke;
+    color: var(--textPrimary);
     padding: var(--space-2) var(--space-3);
     background: none;
     border: 1px solid transparent;
@@ -672,8 +680,7 @@
         height: 2.75rem;
     }
 
-    .crossSearchHistoryRow,
-    #crossUtubSearchClose {
+    .crossSearchHistoryRow {
         min-height: 2.75rem;
     }
 
@@ -701,7 +708,7 @@
    Bootstrap modals keep their default light surface. */
 #crossUtubSearchSettingsModal .modal-content {
     background: var(--panelBackgroundColor);
-    color: whitesmoke;
+    color: var(--textPrimary);
     border: 1px solid var(--borderColor);
     border-radius: var(--radius-lg);
 }
@@ -715,14 +722,15 @@
     color: var(--deckHeaderGreen);
 }
 
-/* Bootstrap's close glyph is a dark SVG, invisible on the dark surface — invert
-   it to a light icon. */
+/* Bootstrap's close glyph is a dark SVG: the dark theme inverts it to light via
+   --closeIconFilter (tokens.css); light theme leaves it dark. */
 #crossUtubSearchSettingsModal .btn-close {
-    filter: invert(1) grayscale(100%) brightness(200%);
+    filter: var(--closeIconFilter);
+    opacity: 0.8;
 }
 
 #crossUtubSearchSettingsModal .crossSearchSettingsIntro {
-    color: whitesmoke;
+    color: var(--textPrimary);
     margin-bottom: var(--space-2);
 }
 

@@ -98,6 +98,8 @@
        Settings/base CSS used before the light theme existed — a token remap
        alone would leave those white and illegible in light mode. */
     --textPrimary: #ffffff;
+    /* Bootstrap .btn-close glyph is a dark SVG; dark theme inverts it to light, light theme leaves it dark. */
+    --closeIconFilter: invert(1) grayscale(100%) brightness(200%);
     /* Global link color (base.css `a`). Aqua reads on the dark surfaces; the
        light override below swaps it for an accessible on-white blue. */
     --linkColor: aqua;
@@ -216,6 +218,7 @@
     --light-contentTopBorder: rgba(0, 0, 0, 0.10);
 
     --light-textPrimary: #1f2424;
+    --light-closeIconFilter: none;
     /* UTub description text was the literal `white` token — override so it is
        legible on the light panel/card surfaces. */
     --light-UTubDescriptionColor: #1f2424;
@@ -274,6 +277,7 @@
     --contentTopBorder: var(--light-contentTopBorder);
 
     --textPrimary: var(--light-textPrimary);
+    --closeIconFilter: var(--light-closeIconFilter);
     --UTubDescriptionColor: var(--light-UTubDescriptionColor);
     --linkColor: var(--light-linkColor);
     --cautionText: var(--light-cautionText);
@@ -315,6 +319,7 @@
         --contentTopBorder: var(--light-contentTopBorder);
 
         --textPrimary: var(--light-textPrimary);
+        --closeIconFilter: var(--light-closeIconFilter);
         --UTubDescriptionColor: var(--light-UTubDescriptionColor);
         --linkColor: var(--light-linkColor);
         --cautionText: var(--light-cautionText);

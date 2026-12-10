@@ -818,6 +818,18 @@ def test_cross_utub_search_models_reject_non_cross_utub_target():
             DIMENSION_MODELS[event_name].model_validate(payload)
 
 
+def test_cross_utub_search_close_accepts_back_arrow_trigger():
+    """The in-overlay back arrow's `back_arrow` trigger validates and round-trips."""
+    model = DIMENSION_MODELS[EventName.UI_CROSS_UTUB_SEARCH_CLOSE].model_validate(
+        {
+            "target": "cross_utub",
+            "trigger": "back_arrow",
+            "device_type": DeviceType.MOBILE,
+        }
+    )
+    assert model.trigger == "back_arrow"
+
+
 def test_cross_utub_search_result_access_rejects_unknown_trigger():
     """`_DimCrossUtubSearchResultAccess` restricts `trigger` to its two values.
 
@@ -836,12 +848,12 @@ def test_cross_utub_search_result_access_rejects_unknown_trigger():
 
 
 def test_cross_utub_search_close_rejects_unknown_trigger():
-    """`_DimCrossUtubSearchClose` restricts `trigger` to its six values.
+    """`_DimCrossUtubSearchClose` restricts `trigger` to its seven values.
 
     A payload with a valid `target` but a `trigger` outside
-    `Literal["trigger_icon", "escape_key", "return_home", "deck_switch",
-    "result_nav", "history_nav"]` (e.g. the regular deck's `main_button`)
-    must be rejected at validation time.
+    `Literal["trigger_icon", "back_arrow", "escape_key", "return_home",
+    "deck_switch", "result_nav", "history_nav"]` (e.g. the regular deck's
+    `main_button`) must be rejected at validation time.
     """
     with pytest.raises(ValidationError):
         DIMENSION_MODELS[EventName.UI_CROSS_UTUB_SEARCH_CLOSE].model_validate(

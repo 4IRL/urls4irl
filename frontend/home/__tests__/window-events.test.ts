@@ -38,7 +38,11 @@ const mockSetMemberDeckWhenNoUTubSelected = vi.fn();
 const mockSetTagDeckSubheaderWhenNoUTubSelected = vi.fn();
 const mockExitCrossUtubSearchMode = vi.fn();
 const mockIsCrossUtubSearchActive = vi.fn(() => false);
+const mockHandleCrossSearchPopstate = vi.fn((): unknown => ({
+  outcome: "ignored",
+}));
 const mockRestoreCrossUtubSearchFromHistory = vi.fn();
+const mockStripStaleSearchMarkers = vi.fn();
 const mockEmit = vi.fn();
 const mockOpenTagSheet = vi.fn();
 const mockCloseTagSheet = vi.fn();
@@ -137,8 +141,12 @@ vi.mock("../search/cross-utub-search.js", () => ({
   exitCrossUtubSearchMode: (...args: unknown[]) =>
     mockExitCrossUtubSearchMode(...args),
   isCrossUtubSearchActive: () => mockIsCrossUtubSearchActive(),
+  handleCrossSearchPopstate: () => mockHandleCrossSearchPopstate(),
   restoreCrossUtubSearchFromHistory: (...args: unknown[]) =>
     mockRestoreCrossUtubSearchFromHistory(...args),
+}));
+vi.mock("../search/search-entry.js", () => ({
+  stripStaleSearchMarkers: () => mockStripStaleSearchMarkers(),
 }));
 vi.mock("../trash/panel.js", () => ({
   openTrash: (...args: unknown[]) => mockOpenTrash(...args),
@@ -176,6 +184,7 @@ describe("window-events", () => {
     // clearAllMocks does not reset implementations set via vi.fn(impl), but it
     // also does not reset a later .mockReturnValue — pin the default each test.
     mockIsCrossUtubSearchActive.mockReturnValue(false);
+    mockHandleCrossSearchPopstate.mockReturnValue({ outcome: "ignored" });
     mockIsTagSheetOpen.mockReturnValue(false);
     mockGetTagSheetOriginPanel.mockReturnValue(null);
     mockConsumeTagSheetSelfBackClose.mockReturnValue(false);
@@ -345,6 +354,44 @@ describe("window-events", () => {
         pop(null);
 
         expect(mockConsumeTagSheetSelfBackClose).not.toHaveBeenCalled();
+      });
+    });
+
+    describe("cross-UTub search layer", () => {
+      it("stops when the search layer handled the pop", () => {
+        mockHandleCrossSearchPopstate.mockReturnValue({ outcome: "handled" });
+
+        popstateHandler!(new PopStateEvent("popstate", { state: null }));
+
+        expect(mockResetHomePageToInitialState).not.toHaveBeenCalled();
+        expect(mockBeginPopstateClose).not.toHaveBeenCalled();
+      });
+
+      it("stops when the pop closed the overlay and landed on its base entry", () => {
+        mockHandleCrossSearchPopstate.mockReturnValue({
+          outcome: "closed",
+          baseState: { UTubID: 4, mobilePanel: "urls" },
+        });
+
+        popstateHandler!(
+          new PopStateEvent("popstate", {
+            state: { UTubID: 4, mobilePanel: "urls" },
+          }),
+        );
+
+        expect(mockGetUTubInfo).not.toHaveBeenCalled();
+        expect(mockBeginPopstateClose).not.toHaveBeenCalled();
+      });
+
+      it("keeps handling when the pop closed the overlay but landed elsewhere", () => {
+        mockHandleCrossSearchPopstate.mockReturnValue({
+          outcome: "closed",
+          baseState: { UTubID: 4, mobilePanel: "urls" },
+        });
+
+        popstateHandler!(new PopStateEvent("popstate", { state: null }));
+
+        expect(mockResetHomePageToInitialState).toHaveBeenCalled();
       });
     });
 
@@ -1189,6 +1236,24 @@ describe("window-events", () => {
       expect(mockSetUIWhenNoUTubSelected).toHaveBeenCalled();
       expect(mockSetMemberDeckWhenNoUTubSelected).toHaveBeenCalled();
       expect(mockSetTagDeckSubheaderWhenNoUTubSelected).toHaveBeenCalled();
+    });
+
+    it("strips stale search markers on pageshow when no search overlay is active", () => {
+      mockStripStaleSearchMarkers.mockClear();
+      mockIsCrossUtubSearchActive.mockReturnValue(false);
+
+      pageshowHandler!(new Event("pageshow") as PageTransitionEvent);
+
+      expect(mockStripStaleSearchMarkers).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves search markers alone on pageshow while the search overlay is active", () => {
+      mockStripStaleSearchMarkers.mockClear();
+      mockIsCrossUtubSearchActive.mockReturnValue(true);
+
+      pageshowHandler!(new Event("pageshow") as PageTransitionEvent);
+
+      expect(mockStripStaleSearchMarkers).not.toHaveBeenCalled();
     });
 
     it("fetches UTub info when history.state has UTubID", async () => {

@@ -418,3 +418,31 @@ def test_utub_name_filter_btn_tooltip_animates(
         utub_name_filter_btn.get_attribute("aria-label")
         == STRINGS.FILTER_UTUB_NAMES_TOOLTIP
     )
+
+
+def test_utub_filter_input_placeholder_and_magnifier_icons(
+    page: Page, create_test_users, provide_app: Flask
+):
+    """
+    GIVEN a fresh load of the U4i Home page
+    WHEN the UTub name filter is opened
+    THEN its placeholder reads "Filter UTubs" and every home filter prefix icon is the magnifier
+    """
+    app = provide_app
+    create_test_searchable_utubs(app, 1)
+    login_user_to_home_page(app=app, page=page, user_id=1)
+
+    input_elem = open_utub_name_filter(page=page)
+    assert input_elem is not None
+
+    assert input_elem.get_attribute("placeholder") == STRINGS.UTUB_SEARCH_PLACEHOLDER
+    # The magnifier glyph (circle + handle), not the funnel, on all four filters.
+    for icon_class in (
+        "utub-search-prefix-icon",
+        "url-search-prefix-icon",
+        "tag-search-prefix-icon",
+        "member-search-prefix-icon",
+    ):
+        icon_path = page.locator(f".{icon_class} path").first.get_attribute("d")
+        assert icon_path is not None
+        assert icon_path.startswith("M11.742 10.344")

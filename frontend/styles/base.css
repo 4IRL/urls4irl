@@ -90,8 +90,8 @@ a {
    toggler at the right edge on mobile (where the desktop username is hidden);
    at >=992px the username's own `ms-auto` already does the clustering, so the
    search button's auto margin is reset to avoid splitting the right-hand group.
-   Icon-only — the <b> label is dropped visually but kept in the DOM for the
-   aria-label / no-CSS fallback. */
+   Icon-only below 992px — the <b> label is hidden there (kept in the DOM for the
+   no-CSS fallback) and shown beside the icon at >=992px. */
 .navbar-cross-search {
     display: flex;
     align-items: center;
@@ -108,15 +108,6 @@ a {
         background-color 0.15s ease,
         border-color 0.15s ease,
         color 0.15s ease;
-}
-
-/* While search is OPEN the trigger becomes the Close control — give it a visible
-   border + subtle fill so the "leave search" affordance is called out. The resting
-   (search-entry) icon stays a plain, unobtrusive glyph. */
-.navbar-cross-search.navbar-cross-search--active {
-    background: rgba(255, 255, 255, 0.08);
-    border-color: rgba(255, 255, 255, 0.4);
-    color: whitesmoke;
 }
 
 .navbar-cross-search svg {
@@ -136,10 +127,6 @@ a {
         background-color: var(--navbarBackgroundHover);
         color: whitesmoke;
     }
-
-    .navbar-cross-search.navbar-cross-search--active:hover {
-        border-color: rgba(255, 255, 255, 0.7);
-    }
 }
 
 .navbar-cross-search:focus-visible {
@@ -150,6 +137,19 @@ a {
 @media (min-width: 992px) {
     .navbar-cross-search {
         margin-inline-start: 0;
+    }
+
+    .navbar-cross-search > span {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .navbar-cross-search b {
+        display: inline;
+        font-size: 1rem;
+        font-weight: 500;
+        white-space: nowrap;
     }
 }
 

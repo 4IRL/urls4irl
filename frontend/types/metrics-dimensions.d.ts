@@ -95,6 +95,7 @@ export type DimCrossUtubSearchClose = {
   target: "cross_utub";
   trigger:
     | "trigger_icon"
+    | "back_arrow"
     | "escape_key"
     | "return_home"
     | "deck_switch"

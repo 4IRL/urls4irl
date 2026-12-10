@@ -38,6 +38,19 @@ import {
   setFieldControls,
 } from "./field-controls.js";
 import {
+  consumeSearchSelfBack,
+  getSearchBaseState,
+  isOptionsEntryActive,
+  isOptionsEntryState,
+  isSearchEntryState,
+  isSearchOpenMarkerState,
+  pushOptionsEntry,
+  pushSearchEntry,
+  releaseOptionsEntry,
+  releaseSearchEntry,
+  replaceSearchEntryWithResults,
+} from "./search-entry.js";
+import {
   clearSearchHistory,
   getSearchHistory,
   pushSearchHistory,
@@ -47,6 +60,7 @@ import {
 import type { SuccessResponse } from "../../types/api-helpers.d.ts";
 import type { MatchedField } from "../../types/search.js";
 import type { SearchHistoryEntry } from "./search-history.js";
+import type { EntryRelease } from "./search-entry.js";
 
 type SearchResponse = SuccessResponse<"searchAcrossUtubs">;
 
@@ -343,29 +357,36 @@ function renderSearchHistory(): void {
   $("#crossUtubSearchResults").prepend(section);
 }
 
-// Swap the navbar trigger between its open (magnifying glass / "Search") and
-// close (glass-with-X / "Close") states and update its aria-label. The header ✕
-// was removed; the trigger itself is now the in-overlay close affordance.
-function setTriggerToOpenState(): void {
-  $("#crossSearchTriggerOpenIcon").removeClass("hidden");
-  $("#crossSearchTriggerCloseIcon").addClass("hidden");
-  $("#toCrossUtubSearch")
-    .removeClass("navbar-cross-search--active")
-    .attr("aria-label", APP_CONFIG.strings.CROSS_SEARCH_TRIGGER_OPEN_LABEL);
+// The navbar trigger stays a plain magnifier in both states (the in-overlay back
+// arrow is the visible close affordance); only aria-expanded tracks the state.
+function setTriggerExpanded({ expanded }: { expanded: boolean }): void {
+  $("#toCrossUtubSearch").attr("aria-expanded", String(expanded));
 }
 
-function setTriggerToCloseState(): void {
-  $("#crossSearchTriggerOpenIcon").addClass("hidden");
-  $("#crossSearchTriggerCloseIcon").removeClass("hidden");
-  // The bordered "--active" styling calls out the Close affordance while open.
-  $("#toCrossUtubSearch")
-    .addClass("navbar-cross-search--active")
-    .attr("aria-label", APP_CONFIG.strings.CROSS_SEARCH_TRIGGER_CLOSE_LABEL);
+// How closing consumes the history entry the overlay pushed on open. A browser
+// Back already popped it; a close that navigates right away (result click, deck
+// switch) strips the marker in place because an async back() would race the push
+// that follows; every other in-page close pops it with back().
+function releaseModeForTrigger({
+  trigger,
+}: {
+  trigger: CrossSearchCloseTrigger;
+}): EntryRelease {
+  switch (trigger) {
+    case CROSS_UTUB_SEARCH_CLOSE_TRIGGER.HISTORY_NAV:
+      return "none";
+    case CROSS_UTUB_SEARCH_CLOSE_TRIGGER.RESULT_NAV:
+    case CROSS_UTUB_SEARCH_CLOSE_TRIGGER.DECK_SWITCH:
+      return "replace";
+    default:
+      return "back";
+  }
 }
 
 export function enterCrossUtubSearchMode(): void {
   if (_searchModeActive) return;
   _searchModeActive = true;
+  pushSearchEntry();
 
   recordUIEvent({
     event: UI_EVENTS.UI_CROSS_UTUB_SEARCH_OPEN,
@@ -388,7 +409,7 @@ export function enterCrossUtubSearchMode(): void {
     .removeClass("cross-search-hidden")
     .addClass("cross-search-visible");
 
-  setTriggerToCloseState();
+  setTriggerExpanded({ expanded: true });
   // Surface the hamburger "Return Home" exit (the labeled way out while search
   // is open — the only one reachable on mobile, where the deck-switchers above
   // are hidden during search).
@@ -433,6 +454,57 @@ export function restoreCrossUtubSearchFromHistory({
   performCrossUtubSearch({ query, fields });
 }
 
+export type SearchPopstateResult =
+  | { outcome: "handled" }
+  | { outcome: "ignored" }
+  | { outcome: "closed"; baseState: unknown };
+
+// Browser Back/Forward as seen by the overlay and its options modal. "handled":
+// nothing more to do (own back() consumed, modal closed beneath a still-open
+// overlay, or Forward reopened it). "closed": the overlay was open and the pop
+// left its entry; `baseState` is the entry beneath it, so the caller can skip a
+// needless rebuild when the pop landed exactly there. "ignored": not ours.
+export function handleCrossSearchPopstate({
+  state,
+}: {
+  state: unknown;
+}): SearchPopstateResult {
+  if (consumeSearchSelfBack()) return { outcome: "handled" };
+
+  if (isOptionsEntryActive() && !isOptionsEntryState(state)) {
+    releaseOptionsEntry({ mode: "none" });
+    const $optionsModal = $("#crossUtubSearchSettingsModal");
+    $optionsModal.modal("hide");
+    // Bootstrap ignores hide() while its fade-in runs (it drops the `show` class
+    // only on a real hide), so finish the close once it has fully shown.
+    if ($optionsModal.hasClass("show")) {
+      $optionsModal.one("shown.bs.modal", () => $optionsModal.modal("hide"));
+    }
+  }
+
+  if (_searchModeActive) {
+    if (!isSearchEntryState(state)) {
+      const baseState = getSearchBaseState();
+      exitCrossUtubSearchMode({
+        trigger: CROSS_UTUB_SEARCH_CLOSE_TRIGGER.HISTORY_NAV,
+      });
+      return { outcome: "closed", baseState };
+    }
+    // Still on a search entry: the overlay marker means the modal merely closed;
+    // a results entry falls through to the results-restore path.
+    return isSearchOpenMarkerState(state)
+      ? { outcome: "handled" }
+      : { outcome: "ignored" };
+  }
+
+  if (isSearchOpenMarkerState(state)) {
+    // Forward onto the overlay's own entry: reopen it without pushing another.
+    enterCrossUtubSearchMode();
+    return { outcome: "handled" };
+  }
+  return { outcome: "ignored" };
+}
+
 export function exitCrossUtubSearchMode({
   trigger,
 }: {
@@ -443,11 +515,12 @@ export function exitCrossUtubSearchMode({
     $("#crossUtubSearchMode")
       .removeClass("cross-search-visible")
       .addClass("cross-search-hidden");
-    setTriggerToOpenState();
+    setTriggerExpanded({ expanded: false });
     $("#navReturnHome").addClass("hidden");
     return;
   }
   _searchModeActive = false;
+  releaseSearchEntry({ mode: releaseModeForTrigger({ trigger }) });
 
   recordUIEvent({
     event: UI_EVENTS.UI_CROSS_UTUB_SEARCH_CLOSE,
@@ -458,7 +531,7 @@ export function exitCrossUtubSearchMode({
   $("#crossUtubSearchMode")
     .removeClass("cross-search-visible")
     .addClass("cross-search-hidden");
-  setTriggerToOpenState();
+  setTriggerExpanded({ expanded: false });
   $("#navReturnHome").addClass("hidden");
 
   // Restore the LHS via the shared resolver. Do NOT clear
@@ -556,11 +629,10 @@ function handleSearchInput(): void {
 function pushCrossUtubSearchHistoryState(): boolean {
   const query = getInputValue($("#crossUtubSearchInput")).trim();
   if (query.length === 0) return false;
-  window.history.pushState(
-    { crossSearch: { query, fields: getSelectedFields() } },
-    "",
-    "/home",
-  );
+  const results = { query, fields: getSelectedFields() };
+  // The overlay's own entry becomes the results entry (no extra entry under it).
+  if (replaceSearchEntryWithResults({ results })) return true;
+  window.history.pushState({ crossSearch: results }, "", "/home");
   return true;
 }
 
@@ -706,8 +778,22 @@ export function initCrossUtubSearch(): void {
           trigger: CROSS_UTUB_SEARCH_RESULT_ACCESS_TRIGGER.CORNER_BUTTON,
         }),
     );
+  $("#crossUtubSearchBack").offAndOnExact("click.crossSearch", () =>
+    exitCrossUtubSearchMode({
+      trigger: CROSS_UTUB_SEARCH_CLOSE_TRIGGER.BACK_ARROW,
+    }),
+  );
   $("#crossUtubSearchSettingsBtn").offAndOnExact("click.crossSearch", () =>
     $("#crossUtubSearchSettingsModal").modal("show"),
+  );
+  // The options modal owns one history entry while shown, so Back closes it
+  // before the overlay beneath. A hide that the browser's pop already unwound
+  // finds the entry released and does nothing.
+  $("#crossUtubSearchSettingsModal").offAndOn("show.bs.modal.crossSearch", () =>
+    pushOptionsEntry(),
+  );
+  $("#crossUtubSearchSettingsModal").offAndOn("hide.bs.modal.crossSearch", () =>
+    releaseOptionsEntry({ mode: "back" }),
   );
   $("#crossUtubSearchSubmit").offAndOnExact("click.crossSearch", () =>
     submitCurrentSearch(),
@@ -770,6 +856,10 @@ export function initCrossUtubSearch(): void {
     (event: JQuery.TriggeredEvent) => {
       if (event.key !== KEYS.ESCAPE) return;
       if (!_searchModeActive) return;
+      // A modal's own Escape handler has already hidden it (and prevented the
+      // default) by the time this document listener runs: that Escape closes the
+      // modal only, never the search behind it.
+      if (event.isDefaultPrevented()) return;
       if ($(".modal.show").length > 0) return;
       if (isPanelSettingsOpen()) return;
       exitCrossUtubSearchMode({
@@ -789,6 +879,8 @@ export function initCrossUtubSearch(): void {
   _onBreakpointChange = () => {
     if (!_searchModeActive) return;
     _searchModeActive = false;
+    releaseOptionsEntry({ mode: "back" });
+    releaseSearchEntry({ mode: "back" });
     emitBusEvent(AppEvents.CROSS_UTUB_SEARCH_VISIBILITY_CHANGED, {
       active: false,
     });
@@ -800,7 +892,7 @@ export function initCrossUtubSearch(): void {
     $("#crossUtubSearchMode")
       .removeClass("cross-search-visible")
       .addClass("cross-search-hidden");
-    setTriggerToOpenState();
+    setTriggerExpanded({ expanded: false });
     $("#navReturnHome").addClass("hidden");
     _lastSubmitted = null;
     _inFlight?.abort();

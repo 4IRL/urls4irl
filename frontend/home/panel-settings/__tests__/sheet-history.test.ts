@@ -110,6 +110,7 @@ vi.mock("../../urls/deck.js", () => ({
 vi.mock("../../search/cross-utub-search.js", () => ({
   exitCrossUtubSearchMode: vi.fn(),
   isCrossUtubSearchActive: () => false,
+  handleCrossSearchPopstate: () => ({ outcome: "ignored" }),
   restoreCrossUtubSearchFromHistory: vi.fn(),
 }));
 vi.mock("../../trash/panel.js", () => ({
