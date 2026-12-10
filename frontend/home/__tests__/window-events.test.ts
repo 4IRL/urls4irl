@@ -42,6 +42,7 @@ const mockHandleCrossSearchPopstate = vi.fn((): unknown => ({
   outcome: "ignored",
 }));
 const mockRestoreCrossUtubSearchFromHistory = vi.fn();
+const mockStripStaleSearchMarkers = vi.fn();
 const mockEmit = vi.fn();
 const mockOpenTagSheet = vi.fn();
 const mockCloseTagSheet = vi.fn();
@@ -143,6 +144,9 @@ vi.mock("../search/cross-utub-search.js", () => ({
   handleCrossSearchPopstate: () => mockHandleCrossSearchPopstate(),
   restoreCrossUtubSearchFromHistory: (...args: unknown[]) =>
     mockRestoreCrossUtubSearchFromHistory(...args),
+}));
+vi.mock("../search/search-entry.js", () => ({
+  stripStaleSearchMarkers: () => mockStripStaleSearchMarkers(),
 }));
 vi.mock("../trash/panel.js", () => ({
   openTrash: (...args: unknown[]) => mockOpenTrash(...args),
@@ -1232,6 +1236,24 @@ describe("window-events", () => {
       expect(mockSetUIWhenNoUTubSelected).toHaveBeenCalled();
       expect(mockSetMemberDeckWhenNoUTubSelected).toHaveBeenCalled();
       expect(mockSetTagDeckSubheaderWhenNoUTubSelected).toHaveBeenCalled();
+    });
+
+    it("strips stale search markers on pageshow when no search overlay is active", () => {
+      mockStripStaleSearchMarkers.mockClear();
+      mockIsCrossUtubSearchActive.mockReturnValue(false);
+
+      pageshowHandler!(new Event("pageshow") as PageTransitionEvent);
+
+      expect(mockStripStaleSearchMarkers).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves search markers alone on pageshow while the search overlay is active", () => {
+      mockStripStaleSearchMarkers.mockClear();
+      mockIsCrossUtubSearchActive.mockReturnValue(true);
+
+      pageshowHandler!(new Event("pageshow") as PageTransitionEvent);
+
+      expect(mockStripStaleSearchMarkers).not.toHaveBeenCalled();
     });
 
     it("fetches UTub info when history.state has UTubID", async () => {

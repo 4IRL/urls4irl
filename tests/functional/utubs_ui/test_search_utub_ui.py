@@ -436,7 +436,6 @@ def test_utub_filter_input_placeholder_and_magnifier_icons(
     assert input_elem is not None
 
     assert input_elem.get_attribute("placeholder") == STRINGS.UTUB_SEARCH_PLACEHOLDER
-    assert input_elem.get_attribute("placeholder") == "Filter UTubs"
     # The magnifier glyph (circle + handle), not the funnel, on all four filters.
     for icon_class in (
         "utub-search-prefix-icon",

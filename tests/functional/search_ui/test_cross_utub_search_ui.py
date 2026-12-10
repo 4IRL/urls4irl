@@ -315,7 +315,7 @@ def test_cross_search_input_is_usable_width_on_mobile(
     assert bounding_box["height"] >= MOBILE_TOUCH_TARGET_MIN_PX
 
 
-def test_trigger_morphs_to_close_glyph_while_open(
+def test_trigger_stays_magnifier_and_tracks_aria_expanded(
     page: Page, logged_in_with_cross_search_data
 ):
     """
@@ -850,3 +850,46 @@ def test_search_options_modal_text_is_dark_on_light_theme(
         f"{HPL.CROSS_SEARCH_SETTINGS_MODAL} .btn-close",
     )
     assert close_filter == "none"
+
+
+DESKTOP_VIEWPORT = {"width": 1280, "height": 900}
+
+
+def test_navbar_trigger_label_visible_on_desktop(
+    page: Page, logged_in_with_cross_search_data
+):
+    """
+    GIVEN a desktop-width viewport (>= 992px)
+    WHEN the home page renders the navbar search trigger
+    THEN the text label next to the magnifier is visible
+    """
+    app, _ = logged_in_with_cross_search_data
+    page.set_viewport_size(DESKTOP_VIEWPORT)
+    _login(app=app, page=page)
+
+    expect(page.locator(f"{HPL.CROSS_SEARCH_TRIGGER} b")).to_be_visible()
+
+
+def test_search_options_modal_close_is_inverted_on_dark_theme(
+    page: Page, logged_in_with_cross_search_data
+):
+    """
+    GIVEN the dark theme and the cross-UTub search options modal open
+    WHEN the close X is measured
+    THEN its filter inverts the dark glyph so it is visible on the dark surface
+    """
+    app, _ = logged_in_with_cross_search_data
+    _login(app=app, page=page)
+    page.evaluate("document.documentElement.setAttribute('data-theme', 'dark')")
+
+    open_cross_search_via_trigger(page=page)
+    open_cross_search_settings(page=page)
+    wait_until_visible_css_selector(
+        page=page, css_selector=f"{HPL.CROSS_SEARCH_FIELD_CONTROLS} .crossSearchFieldUp"
+    )
+
+    close_filter = page.evaluate(
+        "(selector) => getComputedStyle(document.querySelector(selector)).filter",
+        f"{HPL.CROSS_SEARCH_SETTINGS_MODAL} .btn-close",
+    )
+    assert "invert" in close_filter

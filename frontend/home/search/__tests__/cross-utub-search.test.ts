@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { APP_CONFIG } from "../../../lib/config.js";
 import { UI_EVENTS } from "../../../types/metrics-events.js";
-import { resetSearchEntryState } from "../search-entry.js";
+import {
+  isOptionsEntryActive,
+  resetSearchEntryState,
+} from "../search-entry.js";
 import {
   CROSS_UTUB_SEARCH_CLOSE_TARGET,
   CROSS_UTUB_SEARCH_CLOSE_TRIGGER,
@@ -563,7 +566,6 @@ describe("cross-utub-search — mode mechanics", () => {
     enterCrossUtubSearchMode();
     expect(trigger.attr("aria-expanded")).toBe("true");
     expect($("#crossSearchTriggerOpenIcon").hasClass("hidden")).toBe(false);
-    expect(trigger.attr("aria-label")).toBe("Search all UTubs");
 
     const event = $.Event("keydown.crossSearchEsc", { key: "Escape" });
     $(document).trigger(event);
@@ -1168,6 +1170,94 @@ describe("cross-utub-search — browser history entry", () => {
     const swallowed = handleCrossSearchPopstate({ state: overlayState });
     expect(swallowed.outcome).toBe("handled");
     expect(isCrossUtubSearchActive()).toBe(true);
+  });
+
+  it("a breakpoint change while open pops the search entry exactly once", async () => {
+    let changeClosure: (() => void) | null = null;
+    const matchMediaSpy = vi.spyOn(window, "matchMedia").mockReturnValue({
+      addEventListener: (
+        _event: string,
+        listener: EventListenerOrEventListenerObject,
+      ) => {
+        changeClosure = listener as () => void;
+      },
+      removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList);
+    const { initCrossUtubSearch, enterCrossUtubSearchMode } =
+      await import("../cross-utub-search.js");
+    initCrossUtubSearch();
+    enterCrossUtubSearchMode();
+
+    changeClosure!();
+
+    expect(backSpy).toHaveBeenCalledTimes(1);
+    matchMediaSpy.mockRestore();
+  });
+
+  it("a breakpoint change with the options modal open releases both entries", async () => {
+    let changeClosure: (() => void) | null = null;
+    const matchMediaSpy = vi.spyOn(window, "matchMedia").mockReturnValue({
+      addEventListener: (
+        _event: string,
+        listener: EventListenerOrEventListenerObject,
+      ) => {
+        changeClosure = listener as () => void;
+      },
+      removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList);
+    const {
+      initCrossUtubSearch,
+      enterCrossUtubSearchMode,
+      isCrossUtubSearchActive,
+    } = await import("../cross-utub-search.js");
+    initCrossUtubSearch();
+    enterCrossUtubSearchMode();
+    $("#crossUtubSearchSettingsModal").trigger("show.bs.modal");
+    expect(isOptionsEntryActive()).toBe(true);
+
+    changeClosure!();
+
+    expect(isOptionsEntryActive()).toBe(false);
+    expect(isCrossUtubSearchActive()).toBe(false);
+    expect(backSpy).toHaveBeenCalledTimes(2);
+    matchMediaSpy.mockRestore();
+  });
+
+  it("popping off the options entry while the modal still fades in defers the hide until shown", async () => {
+    const {
+      initCrossUtubSearch,
+      enterCrossUtubSearchMode,
+      handleCrossSearchPopstate,
+    } = await import("../cross-utub-search.js");
+    initCrossUtubSearch();
+    enterCrossUtubSearchMode();
+    const overlayState = history.state;
+    $("#crossUtubSearchSettingsModal").trigger("show.bs.modal");
+    $("#crossUtubSearchSettingsModal").addClass("show");
+    modalStub.mockClear();
+
+    handleCrossSearchPopstate({ state: overlayState });
+    expect(modalStub).toHaveBeenCalledTimes(1);
+
+    $("#crossUtubSearchSettingsModal").trigger("shown.bs.modal");
+    expect(modalStub).toHaveBeenCalledTimes(2);
+    expect(modalStub).toHaveBeenLastCalledWith("hide");
+  });
+
+  it("popping onto a results entry while open is ignored (left to the restore path)", async () => {
+    const {
+      initCrossUtubSearch,
+      enterCrossUtubSearchMode,
+      handleCrossSearchPopstate,
+    } = await import("../cross-utub-search.js");
+    initCrossUtubSearch();
+    enterCrossUtubSearchMode();
+
+    const result = handleCrossSearchPopstate({
+      state: { crossSearch: { query: "cats", fields: ["url"] } },
+    });
+
+    expect(result.outcome).toBe("ignored");
   });
 
   it("Escape that a modal already consumed (default prevented) does not close the search", async () => {

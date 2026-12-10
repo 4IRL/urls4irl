@@ -32,10 +32,10 @@ import { setMemberDeckWhenNoUTubSelected } from "./members/deck.js";
 import { setTagDeckSubheaderWhenNoUTubSelected } from "./tags/deck.js";
 import { showURLDeckBannerError } from "./urls/deck.js";
 import {
+  exitCrossUtubSearchMode,
   handleCrossSearchPopstate,
   isCrossUtubSearchActive,
   restoreCrossUtubSearchFromHistory,
-  exitCrossUtubSearchMode,
 } from "./search/cross-utub-search.js";
 import { stripStaleSearchMarkers } from "./search/search-entry.js";
 import {

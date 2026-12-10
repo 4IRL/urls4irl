@@ -106,7 +106,9 @@ export function getSearchBaseState(): unknown {
  */
 export function pushSearchEntry(): void {
   const current: unknown = history.state;
-  if (isSearchEntryState(current)) {
+  // While a self-back is still in flight, history.state is the entry about to be
+  // popped, so it must not be mistaken for a reusable search entry: push anew.
+  if (_pendingSelfBacks === 0 && isSearchEntryState(current)) {
     _baseState = hasKey({ state: current, key: SEARCH_OPEN_KEY })
       ? withoutKey({ state: current, key: SEARCH_OPEN_KEY })
       : null;

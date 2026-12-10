@@ -78,6 +78,16 @@ describe("search-entry — history entry bookkeeping", () => {
       expect(pushSpy).not.toHaveBeenCalled();
     });
 
+    it("pushes a fresh entry when reopened before the self-back popstate arrives", () => {
+      pushSearchEntry();
+      releaseSearchEntry({ mode: "back" });
+      pushSpy.mockClear();
+
+      pushSearchEntry();
+
+      expect(pushSpy).toHaveBeenCalledTimes(1);
+    });
+
     it("does not push on a results entry (restore from Back)", () => {
       window.history.replaceState(
         { crossSearch: { query: "a", fields: ["url"] } },

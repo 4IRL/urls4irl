@@ -359,12 +359,8 @@ function renderSearchHistory(): void {
 
 // The navbar trigger stays a plain magnifier in both states (the in-overlay back
 // arrow is the visible close affordance); only aria-expanded tracks the state.
-function setTriggerToOpenState(): void {
-  $("#toCrossUtubSearch").attr("aria-expanded", "false");
-}
-
-function setTriggerToCloseState(): void {
-  $("#toCrossUtubSearch").attr("aria-expanded", "true");
+function setTriggerExpanded({ expanded }: { expanded: boolean }): void {
+  $("#toCrossUtubSearch").attr("aria-expanded", String(expanded));
 }
 
 // How closing consumes the history entry the overlay pushed on open. A browser
@@ -413,7 +409,7 @@ export function enterCrossUtubSearchMode(): void {
     .removeClass("cross-search-hidden")
     .addClass("cross-search-visible");
 
-  setTriggerToCloseState();
+  setTriggerExpanded({ expanded: true });
   // Surface the hamburger "Return Home" exit (the labeled way out while search
   // is open — the only one reachable on mobile, where the deck-switchers above
   // are hidden during search).
@@ -519,7 +515,7 @@ export function exitCrossUtubSearchMode({
     $("#crossUtubSearchMode")
       .removeClass("cross-search-visible")
       .addClass("cross-search-hidden");
-    setTriggerToOpenState();
+    setTriggerExpanded({ expanded: false });
     $("#navReturnHome").addClass("hidden");
     return;
   }
@@ -535,7 +531,7 @@ export function exitCrossUtubSearchMode({
   $("#crossUtubSearchMode")
     .removeClass("cross-search-visible")
     .addClass("cross-search-hidden");
-  setTriggerToOpenState();
+  setTriggerExpanded({ expanded: false });
   $("#navReturnHome").addClass("hidden");
 
   // Restore the LHS via the shared resolver. Do NOT clear
@@ -883,6 +879,7 @@ export function initCrossUtubSearch(): void {
   _onBreakpointChange = () => {
     if (!_searchModeActive) return;
     _searchModeActive = false;
+    releaseOptionsEntry({ mode: "back" });
     releaseSearchEntry({ mode: "back" });
     emitBusEvent(AppEvents.CROSS_UTUB_SEARCH_VISIBILITY_CHANGED, {
       active: false,
@@ -895,7 +892,7 @@ export function initCrossUtubSearch(): void {
     $("#crossUtubSearchMode")
       .removeClass("cross-search-visible")
       .addClass("cross-search-hidden");
-    setTriggerToOpenState();
+    setTriggerExpanded({ expanded: false });
     $("#navReturnHome").addClass("hidden");
     _lastSubmitted = null;
     _inFlight?.abort();
