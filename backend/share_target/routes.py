@@ -18,8 +18,11 @@ from backend import limiter
 from backend.extensions.metrics.writer import record_event
 from backend.metrics.events import EventName
 from backend.share_target.constants import (
+    SHARE_TARGET_AUTH_STATE_SIGNED_IN,
+    SHARE_TARGET_AUTH_STATE_SIGNED_OUT,
     SHARE_TARGET_KIND_LINK,
     SHARE_TARGET_KIND_NO_LINK,
+    SHARE_TARGET_OUTCOME_VALID_URL,
     SHARE_TARGET_RATE_LIMIT,
     SHARE_TARGET_SESSION_KEY,
 )
@@ -66,7 +69,10 @@ def _no_store(response: Response) -> Response:
 def _build_stash(extraction: ShareExtraction) -> dict[str, str | int]:
     """The JSON-safe session record for one share (never holds more than the link)."""
     received_at = int(time.time())
-    if extraction.outcome == "valid_url" and extraction.url is not None:
+    if (
+        extraction.outcome == SHARE_TARGET_OUTCOME_VALID_URL
+        and extraction.url is not None
+    ):
         return {
             "kind": SHARE_TARGET_KIND_LINK,
             "url": extraction.url,
@@ -97,7 +103,11 @@ def share() -> Response:
         EventName.SHARE_TARGET_RECEIVED,
         dimensions={
             "outcome": extraction.outcome,
-            "auth_state": "signed_in" if signed_in else "signed_out",
+            "auth_state": (
+                SHARE_TARGET_AUTH_STATE_SIGNED_IN
+                if signed_in
+                else SHARE_TARGET_AUTH_STATE_SIGNED_OUT
+            ),
         },
     )
 

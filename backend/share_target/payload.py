@@ -10,13 +10,16 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Literal
 from urllib.parse import urlsplit
 
-from backend.share_target.constants import SHARE_TARGET_MAX_PARAM_LENGTH
+from backend.share_target.constants import (
+    SHARE_TARGET_MAX_PARAM_LENGTH,
+    SHARE_TARGET_OUTCOME_INVALID_URL,
+    SHARE_TARGET_OUTCOME_NO_URL,
+    SHARE_TARGET_OUTCOME_VALID_URL,
+    ShareOutcome,
+)
 from backend.utils.constants import URL_CONSTANTS
-
-ShareOutcome = Literal["valid_url", "no_url", "invalid_url"]
 
 _ALLOWED_SCHEMES: frozenset[str] = frozenset({"http", "https"})
 _LINK_TOKEN_PATTERN: re.Pattern[str] = re.compile(r"^https?://", re.IGNORECASE)
@@ -76,7 +79,9 @@ def extract_share_payload(
         param is not None and len(param) > SHARE_TARGET_MAX_PARAM_LENGTH
         for param in params
     ):
-        return ShareExtraction(outcome="invalid_url", url=None, title="")
+        return ShareExtraction(
+            outcome=SHARE_TARGET_OUTCOME_INVALID_URL, url=None, title=""
+        )
 
     saw_failed_candidate = False
 
@@ -84,7 +89,7 @@ def extract_share_payload(
     if stripped_url:
         if _is_acceptable_url(stripped_url):
             return ShareExtraction(
-                outcome="valid_url",
+                outcome=SHARE_TARGET_OUTCOME_VALID_URL,
                 url=stripped_url,
                 title=_clean_title(title_param=title_param, url=stripped_url),
             )
@@ -97,14 +102,18 @@ def extract_share_payload(
         candidate = token.rstrip(_TRAILING_PUNCTUATION)
         if _is_acceptable_url(candidate):
             return ShareExtraction(
-                outcome="valid_url",
+                outcome=SHARE_TARGET_OUTCOME_VALID_URL,
                 url=candidate,
                 title=_clean_title(title_param=title_param, url=candidate),
             )
         saw_failed_candidate = True
 
     return ShareExtraction(
-        outcome="invalid_url" if saw_failed_candidate else "no_url",
+        outcome=(
+            SHARE_TARGET_OUTCOME_INVALID_URL
+            if saw_failed_candidate
+            else SHARE_TARGET_OUTCOME_NO_URL
+        ),
         url=None,
         title="",
     )

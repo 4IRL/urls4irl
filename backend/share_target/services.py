@@ -2,7 +2,7 @@
 
 import time
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any
 
 from flask import session
 from flask_login import current_user
@@ -11,8 +11,10 @@ from backend.schemas.users import UtubSummaryListSchema
 from backend.share_target.constants import (
     SHARE_TARGET_KIND_LINK,
     SHARE_TARGET_KIND_NO_LINK,
+    SHARE_TARGET_OUTCOME_VALID_URL,
     SHARE_TARGET_SESSION_KEY,
     SHARE_TARGET_STASH_MAX_AGE_SECONDS,
+    ShareKind,
 )
 from backend.share_target.payload import extract_share_payload
 from backend.utils.strings.model_strs import MODELS
@@ -23,7 +25,7 @@ from backend.utubs.services.trash_predicates import (
 
 @dataclass(frozen=True)
 class PendingShare:
-    kind: Literal["link", "no_link"]
+    kind: ShareKind
     url: str
     title: str
 
@@ -47,7 +49,7 @@ def _parse_stash(stash: Any) -> PendingShare | None:
 
     kind = stash.get("kind")
     if kind == SHARE_TARGET_KIND_NO_LINK:
-        return PendingShare(kind="no_link", url="", title="")
+        return PendingShare(kind=SHARE_TARGET_KIND_NO_LINK, url="", title="")
 
     if kind != SHARE_TARGET_KIND_LINK:
         return None
@@ -60,10 +62,10 @@ def _parse_stash(stash: Any) -> PendingShare | None:
     revalidated = extract_share_payload(
         url_param=url, text_param=None, title_param=None
     )
-    if revalidated.outcome != "valid_url" or revalidated.url != url:
+    if revalidated.outcome != SHARE_TARGET_OUTCOME_VALID_URL or revalidated.url != url:
         return None
 
-    return PendingShare(kind="link", url=url, title=title)
+    return PendingShare(kind=SHARE_TARGET_KIND_LINK, url=url, title=title)
 
 
 def build_share_utub_summaries() -> list[dict[str, Any]]:
