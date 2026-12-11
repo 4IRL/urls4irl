@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.config import ConfigTest
+from backend.config import ConfigTest, ConfigTestUI, env_flag_default_true
 from backend.extensions.url_validation.constants import (
     AUTHORITY_URL_SCHEMES,
     CORE_SCHEMES,
@@ -65,6 +65,48 @@ def test_provide_config_for_constants_carries_flow_limits():
     for key, value in _read_flow_limit_keys().items():
         assert constants[key] == value
     assert constants["METRIC_FLOWS_MAX_STEPS"] == 8
+
+
+def test_service_worker_flag_defaults_true_when_env_unset(monkeypatch):
+    """
+    GIVEN SERVICE_WORKER_ENABLED is not set in the environment
+    WHEN the env flag is read
+    THEN the service worker stays enabled
+    """
+    monkeypatch.delenv(CONFIG_ENVS.SERVICE_WORKER_ENABLED, raising=False)
+    assert env_flag_default_true(CONFIG_ENVS.SERVICE_WORKER_ENABLED) is True
+
+
+@pytest.mark.parametrize("value", ["false", "FALSE", " False ", "0", "no", "off"])
+def test_service_worker_flag_explicit_false_disables(monkeypatch, value):
+    """
+    GIVEN SERVICE_WORKER_ENABLED is set to an explicit false-like value
+    WHEN the env flag is read
+    THEN the service worker is disabled
+    """
+    monkeypatch.setenv(CONFIG_ENVS.SERVICE_WORKER_ENABLED, value)
+    assert env_flag_default_true(CONFIG_ENVS.SERVICE_WORKER_ENABLED) is False
+
+
+@pytest.mark.parametrize("value", ["true", "1", "", "garbage", "fasle"])
+def test_service_worker_flag_other_values_keep_enabled(monkeypatch, value):
+    """
+    GIVEN SERVICE_WORKER_ENABLED is set to true-like, empty or garbage text
+    WHEN the env flag is read
+    THEN the service worker stays enabled (fail-safe: only explicit false disables)
+    """
+    monkeypatch.setenv(CONFIG_ENVS.SERVICE_WORKER_ENABLED, value)
+    assert env_flag_default_true(CONFIG_ENVS.SERVICE_WORKER_ENABLED) is True
+
+
+def test_test_configs_keep_service_worker_disabled():
+    """
+    GIVEN the test configs
+    WHEN SERVICE_WORKER_ENABLED is read
+    THEN it is False regardless of the environment
+    """
+    assert ConfigTest.SERVICE_WORKER_ENABLED is False
+    assert ConfigTestUI.SERVICE_WORKER_ENABLED is False
 
 
 def test_metrics_config_envs_exist():

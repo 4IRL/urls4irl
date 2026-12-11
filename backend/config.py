@@ -14,6 +14,18 @@ from backend.utils.strings.config_strs import CONFIG_ENVS as ENV
 basedir = path.abspath(path.dirname(__file__))
 load_dotenv(path.join(path.dirname(basedir), ".env"))
 
+FALSE_LIKE_ENV_VALUES = frozenset({"false", "0", "no", "off"})
+
+
+def env_flag_default_true(name: str) -> bool:
+    """Read a boolean env flag that is on unless explicitly set to a false-like value.
+
+    Unset, empty or unrecognized (garbage) values keep the flag on; only
+    false/0/no/off (case-insensitive, surrounding whitespace ignored) disable it.
+    """
+    return environ.get(name, "true").strip().lower() not in FALSE_LIKE_ENV_VALUES
+
+
 IS_DOCKER = environ.get(ENV.DOCKER, default="false").lower() == "true"
 IS_PRODUCTION = environ.get(ENV.PRODUCTION, default="false").lower() == "true"
 IS_DEV_SERVER = environ.get(ENV.DEV_SERVER, default="false").lower() == "true"
@@ -176,9 +188,10 @@ class Config:
     MAILJET_API_KEY = environ.get(ENV.MAILJET_API_KEY)
     MAILJET_SECRET_KEY = environ.get(ENV.MAILJET_SECRET_KEY)
     TESTING = False
-    # Registers the offline-fallback service worker. On in real environments,
-    # off in every test config (overridden below).
-    SERVICE_WORKER_ENABLED = True
+    # Registers the offline-fallback service worker. On in real environments
+    # unless SERVICE_WORKER_ENABLED is explicitly set to a false-like value (kill
+    # switch, no deploy needed); off in every test config (overridden below).
+    SERVICE_WORKER_ENABLED = env_flag_default_true(ENV.SERVICE_WORKER_ENABLED)
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     # No SQLALCHEMY_ENGINE_OPTIONS pool settings here: scripts/capacity.py
     # CONN_PER_WORKER assumes SQLAlchemy's default pool; update it if added.
