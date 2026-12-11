@@ -14,7 +14,6 @@ export type PickKind = "keyboard" | "touch" | "mouse";
 
 export interface Picker {
   getPicked(): ShareUtub | null;
-  clearPick(): void;
   /** Marks a UTub locked (403) and clears the pick when it was the picked one. */
   lockUtub(id: number): void;
   /** Marks a UTub gone (404): stays listed, disabled, pick cleared. */
@@ -266,10 +265,6 @@ export function initPicker({
 
   return {
     getPicked: () => all.find((utub) => utub.id === pickedId) ?? null,
-    clearPick: () => {
-      pickedId = null;
-      render();
-    },
     lockUtub: (id) => {
       all = all.map((utub) =>
         utub.id === id ? { ...utub, isLocked: true } : utub,
