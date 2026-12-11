@@ -543,6 +543,70 @@ def test_share_add_no_link_card_secondary_line_and_open_button(
     assert "ShareSearch" not in page
 
 
+@pytest.mark.parametrize(
+    "stash",
+    [
+        pytest.param(["not", "a", "dict"], id="non_dict"),
+        pytest.param(
+            {"kind": "link", "url": LINK, "title": TITLE}, id="no_received_at"
+        ),
+        pytest.param(
+            {"kind": "link", "url": LINK, "title": TITLE, "received_at": True},
+            id="bool_received_at",
+        ),
+        pytest.param(
+            {"kind": "link", "url": LINK, "title": TITLE, "received_at": "12345"},
+            id="non_int_received_at",
+        ),
+        pytest.param(
+            {"kind": "bogus", "url": LINK, "title": TITLE, "received_at": 0},
+            id="unknown_kind",
+        ),
+        pytest.param(
+            {"kind": "link", "url": 5, "title": TITLE, "received_at": 0},
+            id="non_str_url",
+        ),
+        pytest.param(
+            {"kind": "link", "url": LINK, "title": None, "received_at": 0},
+            id="non_str_title",
+        ),
+        pytest.param(
+            {
+                "kind": "link",
+                "url": "javascript:alert(1)",
+                "title": TITLE,
+                "received_at": 0,
+            },
+            id="url_fails_revalidation",
+        ),
+    ],
+)
+def test_share_add_malformed_stash_fails_closed_to_no_link_card(
+    every_user_makes_a_unique_utub, app: Flask, stash: Any
+) -> None:
+    """
+    GIVEN a stash that is malformed in one specific way (received_at is fresh unless
+        the case is about it)
+    WHEN /share/add renders
+    THEN it falls back to the no-link card and never echoes the link or title
+    """
+    if isinstance(stash, dict) and stash.get("received_at") == 0:
+        stash["received_at"] = int(time.time())
+    with logged_in_as(app, CREATOR_ID) as (client, _):
+        with client.session_transaction() as session:
+            session[SHARE_TARGET_SESSION_KEY] = stash
+        response = _get_add(client)
+
+    assert response.status_code == 200
+    page = response.get_data(as_text=True)
+    assert 'data-share-state="no_link"' in page
+    assert 'id="ShareNoLinkCard"' in page
+    assert "ShareLinkCard" not in page
+    assert html.escape(LINK) not in page
+    assert "javascript:alert" not in page
+    assert TITLE not in page
+
+
 def test_share_add_expired_session_heading_and_login_link(
     every_user_makes_a_unique_utub, app: Flask
 ) -> None:
