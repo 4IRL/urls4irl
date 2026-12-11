@@ -954,7 +954,7 @@ Mechanical map of every app route: handler, decorators, service, schema, templat
 - **Decorators:** `limiter.limit(SHARE_TARGET_RATE_LIMIT)`
 - **Service:** —
 - **Schema:** —
-- **Template:** —
+- **Template:** `pages/share.html`
 - **JS:** no-js: full-page-navigation
 
 ### `POST /share/done` — `share_target.clear_share`

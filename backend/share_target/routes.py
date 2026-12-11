@@ -38,8 +38,6 @@ from backend.utils.strings.model_strs import MODELS
 
 share_target = Blueprint("share_target", __name__)
 
-_SHARE_PAGE_TEMPLATE = "pages/share.html"
-
 
 @share_target.context_processor
 def provide_constants() -> dict:
@@ -146,7 +144,7 @@ def share_add() -> Response:
         )
         context["share_link_url"] = pending.url
         context["share_title_prefill"] = _title_prefill(pending)
-    return _no_store(make_response(render_template(_SHARE_PAGE_TEMPLATE, **context)))
+    return _no_store(make_response(render_template("pages/share.html", **context)))
 
 
 @share_target.route("/share/done", methods=["POST"])

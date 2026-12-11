@@ -3886,7 +3886,9 @@
       "rule": "/share/add",
       "schemas": null,
       "services": [],
-      "templates": []
+      "templates": [
+        "pages/share.html"
+      ]
     },
     {
       "blueprint": "share_target",
