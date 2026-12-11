@@ -287,9 +287,11 @@ export function initShare(): void {
     if (errors) {
       let firstInvalid: HTMLInputElement | null = null;
       for (const [key, messages] of Object.entries(errors)) {
-        const message = Array.isArray(messages)
-          ? messages[0]
-          : String(messages);
+        const candidate = Array.isArray(messages) ? messages[0] : messages;
+        const message =
+          typeof candidate === "string" && candidate !== ""
+            ? candidate
+            : APP_CONFIG.strings.SHARE_TARGET_RETRY_NOTE;
         if (key === "urlTitle") {
           setFieldError({ input: titleInput, message });
           firstInvalid ??= titleInput;

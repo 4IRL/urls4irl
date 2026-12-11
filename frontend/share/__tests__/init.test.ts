@@ -2,6 +2,7 @@ import { initShare } from "../init.js";
 import { announce } from "../announce.js";
 import { clearShare } from "../clear.js";
 import { ajaxCall, ajaxCallWithHeaders } from "../../lib/ajax.js";
+import { APP_CONFIG } from "../../lib/config.js";
 import { URLErrorCodes } from "../../types/error-codes.js";
 import { buildShareDom, byId, makeFakeXhr, makeUtubs } from "./helpers.js";
 import type { FakeXhr } from "./helpers.js";
@@ -309,6 +310,17 @@ describe("share screen init", () => {
       expect(byId("ShareTitleError").textContent).toBe("Title too long");
       expect(document.activeElement?.id).toBe("ShareTitle");
       expectCleared();
+    });
+
+    it("400 errors with an empty or non-string message -> retry note, never 'undefined'", () => {
+      failWith({
+        status: 400,
+        json: { errors: { urlTitle: [], tagStrings: [42] } },
+      });
+      const retry = APP_CONFIG.strings.SHARE_TARGET_RETRY_NOTE;
+      expect(byId("ShareTitleError").textContent).toBe(retry);
+      expect(byId(`${tagsInput().id}Error`).textContent).toBe(retry);
+      expect(document.body.textContent).not.toContain("undefined");
     });
 
     it("400 errors.urlString goes to the form-level note", () => {
