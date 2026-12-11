@@ -149,7 +149,7 @@
     font-size: var(--fs-sm);
 }
 
-/* Picker rows (built by share.ts) */
+/* Picker rows (built by picker.ts) */
 .share-row {
     display: flex;
     align-items: center;
