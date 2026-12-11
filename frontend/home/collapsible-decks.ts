@@ -232,15 +232,6 @@ function enableDeckHeaderDisclosureForDesktop(): void {
   }
 }
 
-/**
- * Re-derive every LHS deck header's ARIA (expanded, controls, lock) from the live
- * DOM. Lets a caller that temporarily blocked a header restore it without
- * overwriting a deck-lock change made in the meantime.
- */
-export function refreshDeckHeaderDisclosure(): void {
-  enableDeckHeaderDisclosureForDesktop();
-}
-
 function setupCollapsibleLeftDecks() {
   setupUTubHeaderForMaximizeMinimize();
   setupMemberHeaderForMaximizeMinimize();
