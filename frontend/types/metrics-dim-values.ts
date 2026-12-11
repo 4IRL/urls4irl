@@ -91,6 +91,7 @@ export const CROSS_UTUB_SEARCH_CLOSE_TARGET = {
 
 export const CROSS_UTUB_SEARCH_CLOSE_TRIGGER = {
   TRIGGER_ICON: "trigger_icon",
+  BACK_ARROW: "back_arrow",
   ESCAPE_KEY: "escape_key",
   RETURN_HOME: "return_home",
   DECK_SWITCH: "deck_switch",

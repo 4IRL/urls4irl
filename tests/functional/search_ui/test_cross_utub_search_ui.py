@@ -315,38 +315,277 @@ def test_cross_search_input_is_usable_width_on_mobile(
     assert bounding_box["height"] >= MOBILE_TOUCH_TARGET_MIN_PX
 
 
-def test_trigger_morphs_to_close_glyph_while_open(
+def test_trigger_stays_magnifier_and_tracks_aria_expanded(
     page: Page, logged_in_with_cross_search_data
 ):
     """
     GIVEN the navbar search trigger shows the magnifying glass when closed
     WHEN search mode opens
-    THEN the trigger swaps to the close (glass-with-X) glyph, and reverts to the
-        search glyph once search closes
+    THEN the trigger stays a plain magnifier (the back arrow is the one visible
+        close affordance) and only aria-expanded flips, reverting on close
     """
     app, _ = logged_in_with_cross_search_data
     _login(app=app, page=page)
 
-    # Closed: open glyph visible, close glyph hidden.
+    trigger = page.locator(HPL.CROSS_SEARCH_TRIGGER)
     expect(page.locator(HPL.CROSS_SEARCH_TRIGGER_OPEN_ICON).first).to_be_visible()
-    expect(page.locator(HPL.CROSS_SEARCH_TRIGGER_CLOSE_ICON).first).to_be_hidden()
+    expect(trigger).to_have_attribute("aria-expanded", "false")
 
     open_cross_search_via_trigger(page=page)
 
-    # Open: morphed to the close glyph.
-    wait_until_visible_css_selector(
-        page=page, css_selector=HPL.CROSS_SEARCH_TRIGGER_CLOSE_ICON
+    expect(page.locator(HPL.CROSS_SEARCH_TRIGGER_OPEN_ICON).first).to_be_visible()
+    expect(trigger).to_have_attribute("aria-expanded", "true")
+    expect(trigger).to_have_attribute("aria-label", UTS.CROSS_SEARCH_TRIGGER_LABEL)
+    expect(trigger).to_have_attribute("title", UTS.CROSS_SEARCH_TRIGGER_LABEL)
+    expect(page.locator(HPL.CROSS_SEARCH_BACK)).to_be_visible()
+    expect(page.locator(HPL.CROSS_SEARCH_INPUT)).to_have_attribute(
+        "placeholder", UTS.CROSS_SEARCH_INPUT_PLACEHOLDER
     )
-    expect(page.locator(HPL.CROSS_SEARCH_TRIGGER_OPEN_ICON).first).to_be_hidden()
 
-    # Close via Escape and confirm the glyph reverts.
     wait_until_in_focus(page=page, css_selector=HPL.CROSS_SEARCH_INPUT)
     page.keyboard.press("Escape")
     wait_until_hidden(page=page, css_selector=HPL.CROSS_SEARCH_MODE)
-    wait_until_visible_css_selector(
-        page=page, css_selector=HPL.CROSS_SEARCH_TRIGGER_OPEN_ICON
-    )
-    expect(page.locator(HPL.CROSS_SEARCH_TRIGGER_CLOSE_ICON).first).to_be_hidden()
+    expect(trigger).to_have_attribute("aria-expanded", "false")
+
+
+def test_back_arrow_closes_search_and_returns_focus(
+    page: Page, logged_in_with_cross_search_data
+):
+    """
+    GIVEN search mode is open
+    WHEN the user clicks the leading back arrow
+    THEN search closes and focus returns to the navbar trigger
+    """
+    app, _ = logged_in_with_cross_search_data
+    _login(app=app, page=page)
+
+    open_cross_search_via_trigger(page=page)
+    back = page.locator(HPL.CROSS_SEARCH_BACK)
+    expect(back).to_have_attribute("aria-label", UTS.CROSS_SEARCH_BACK_LABEL)
+    back.click()
+
+    wait_until_hidden(page=page, css_selector=HPL.CROSS_SEARCH_MODE)
+    wait_until_in_focus(page=page, css_selector=HPL.CROSS_SEARCH_TRIGGER)
+
+
+@pytest.mark.mobile_ui
+def test_back_arrow_is_a_touch_target_and_closes_search_on_mobile(
+    page_mobile_portrait: Page, logged_in_with_cross_search_data
+):
+    """
+    GIVEN search mode is open on a 420px touch viewport
+    WHEN the back arrow is measured and tapped
+    THEN it is at least 44px square, sits left of the input, and closes search
+    """
+    page = page_mobile_portrait
+    app, _ = logged_in_with_cross_search_data
+    _login(app=app, page=page)
+
+    open_cross_search_via_trigger(page=page)
+    back_box = page.locator(HPL.CROSS_SEARCH_BACK).bounding_box()
+    input_box = page.locator(HPL.CROSS_SEARCH_INPUT).bounding_box()
+    assert back_box is not None and input_box is not None
+    assert back_box["width"] >= MOBILE_TOUCH_TARGET_MIN_PX
+    assert back_box["height"] >= MOBILE_TOUCH_TARGET_MIN_PX
+    assert back_box["x"] + back_box["width"] <= input_box["x"] + 1
+
+    page.locator(HPL.CROSS_SEARCH_BACK).tap()
+
+    wait_until_hidden(page=page, css_selector=HPL.CROSS_SEARCH_MODE)
+    wait_until_in_focus(page=page, css_selector=HPL.CROSS_SEARCH_TRIGGER)
+
+
+def _history_length(*, page: Page) -> int:
+    return page.evaluate("window.history.length")
+
+
+def _tag_page_instance(*, page: Page) -> None:
+    """Marks the live document so a later navigation (a fresh document) is detectable."""
+    page.evaluate("window.searchHistoryProbe = true")
+
+
+def _wait_until_page_navigated_away(*, page: Page) -> None:
+    """Waits for the document to be replaced. The entry before /home is the splash
+    page, which redirects an authenticated user straight back to /home, so the URL
+    cannot tell a leave from a stay; a fresh document losing the tag can."""
+    page.wait_for_function("() => window.searchHistoryProbe !== true")
+
+
+def test_opening_search_pushes_one_entry_and_closing_pops_it(
+    page: Page, logged_in_with_cross_search_data
+):
+    """
+    GIVEN a logged-in user on /home
+    WHEN search opens and then closes via the back arrow, Escape or the trigger
+    THEN each open adds exactly one same-URL entry and each in-page close pops
+        it, so the history stack never accumulates stale entries
+    """
+    app, _ = logged_in_with_cross_search_data
+    _login(app=app, page=page)
+    baseline = _history_length(page=page)
+    url_before = page.url
+
+    open_cross_search_via_trigger(page=page)
+    assert _history_length(page=page) == baseline + 1
+    assert page.url == url_before
+    page.locator(HPL.CROSS_SEARCH_BACK).click()
+    wait_until_hidden(page=page, css_selector=HPL.CROSS_SEARCH_MODE)
+    # back() is async: the pop lands as history.length stays but the index moves;
+    # a second open must replace the forward entry, not stack on it.
+    open_cross_search_via_trigger(page=page)
+    assert _history_length(page=page) == baseline + 1
+    page.keyboard.press("Escape")
+    wait_until_hidden(page=page, css_selector=HPL.CROSS_SEARCH_MODE)
+    open_cross_search_via_trigger(page=page)
+    wait_then_click_element(page=page, css_selector=HPL.CROSS_SEARCH_TRIGGER)
+    wait_until_hidden(page=page, css_selector=HPL.CROSS_SEARCH_MODE)
+    open_cross_search_via_trigger(page=page)
+    assert _history_length(page=page) == baseline + 1
+
+
+@pytest.mark.mobile_ui
+def test_browser_back_closes_search_and_stays_in_app(
+    page_mobile_portrait: Page, logged_in_with_cross_search_data
+):
+    """
+    GIVEN search is open on a mobile viewport
+    WHEN the user presses the browser Back button
+    THEN the overlay closes, the page stays on /home, and a second Back leaves
+        normally (the stack was not polluted)
+    """
+    page = page_mobile_portrait
+    app, _ = logged_in_with_cross_search_data
+    _login(app=app, page=page)
+    assert "/home" in page.url
+
+    open_cross_search_via_trigger(page=page)
+    _tag_page_instance(page=page)
+    page.go_back()
+
+    wait_until_hidden(page=page, css_selector=HPL.CROSS_SEARCH_MODE)
+    assert "/home" in page.url
+    expect(page.locator(HPL.HEADER_UTUB_DECK).first).to_be_visible()
+    assert page.evaluate("window.searchHistoryProbe === true")
+
+    page.go_back()
+    _wait_until_page_navigated_away(page=page)
+
+
+@pytest.mark.mobile_ui
+def test_close_then_back_leaves_the_app_without_a_ghost_entry(
+    page_mobile_portrait: Page, logged_in_with_cross_search_data
+):
+    """
+    GIVEN search was opened and closed with the back arrow
+    WHEN the user presses the browser Back button once
+    THEN they leave /home (the closed overlay left no entry behind)
+    """
+    page = page_mobile_portrait
+    app, _ = logged_in_with_cross_search_data
+    _login(app=app, page=page)
+
+    open_cross_search_via_trigger(page=page)
+    page.locator(HPL.CROSS_SEARCH_BACK).tap()
+    wait_until_hidden(page=page, css_selector=HPL.CROSS_SEARCH_MODE)
+    # Let the self-initiated pop settle before the user's own Back.
+    expect(page.locator(HPL.HEADER_UTUB_DECK).first).to_be_visible()
+    assert "/home" in page.url
+    _tag_page_instance(page=page)
+
+    page.go_back()
+    _wait_until_page_navigated_away(page=page)
+
+
+@pytest.mark.mobile_ui
+def test_browser_back_closes_options_modal_first_then_overlay(
+    page_mobile_portrait: Page, logged_in_with_cross_search_data
+):
+    """
+    GIVEN the search options modal is open over the search overlay
+    WHEN the user presses the browser Back button twice
+    THEN the first Back closes only the modal, the second closes the overlay,
+        and the page stays on /home throughout
+    """
+    page = page_mobile_portrait
+    app, _ = logged_in_with_cross_search_data
+    _login(app=app, page=page)
+
+    open_cross_search_via_trigger(page=page)
+    open_cross_search_settings(page=page)
+
+    page.go_back()
+    wait_until_hidden(page=page, css_selector=HPL.CROSS_SEARCH_SETTINGS_MODAL)
+    expect(page.locator(HPL.CROSS_SEARCH_MODE).first).to_be_visible()
+    assert "/home" in page.url
+
+    page.go_back()
+    wait_until_hidden(page=page, css_selector=HPL.CROSS_SEARCH_MODE)
+    assert "/home" in page.url
+
+
+def test_options_modal_done_pops_its_entry_and_keeps_overlay(
+    page: Page, logged_in_with_cross_search_data
+):
+    """
+    GIVEN the options modal is open over the overlay
+    WHEN the user presses Done, then browser Back
+    THEN the modal closes with the overlay still open, and Back then closes the
+        overlay (the modal's entry was consumed exactly once)
+    """
+    app, _ = logged_in_with_cross_search_data
+    _login(app=app, page=page)
+
+    open_cross_search_via_trigger(page=page)
+    open_cross_search_settings(page=page)
+    wait_then_click_element(page=page, css_selector=HPL.CROSS_SEARCH_SETTINGS_DONE)
+    wait_until_hidden(page=page, css_selector=HPL.CROSS_SEARCH_SETTINGS_MODAL)
+    expect(page.locator(HPL.CROSS_SEARCH_MODE).first).to_be_visible()
+
+    page.go_back()
+    wait_until_hidden(page=page, css_selector=HPL.CROSS_SEARCH_MODE)
+    assert "/home" in page.url
+
+
+def test_escape_closes_options_modal_before_overlay(
+    page: Page, logged_in_with_cross_search_data
+):
+    """
+    GIVEN the options modal is open over the overlay
+    WHEN the user presses Escape twice
+    THEN the first closes only the modal and the second closes the overlay
+    """
+    app, _ = logged_in_with_cross_search_data
+    _login(app=app, page=page)
+
+    open_cross_search_via_trigger(page=page)
+    open_cross_search_settings(page=page)
+
+    page.keyboard.press("Escape")
+    wait_until_hidden(page=page, css_selector=HPL.CROSS_SEARCH_SETTINGS_MODAL)
+    expect(page.locator(HPL.CROSS_SEARCH_MODE).first).to_be_visible()
+
+    page.keyboard.press("Escape")
+    wait_until_hidden(page=page, css_selector=HPL.CROSS_SEARCH_MODE)
+
+
+def test_reload_with_search_open_leaves_no_ghost_overlay(
+    page: Page, logged_in_with_cross_search_data
+):
+    """
+    GIVEN search is open (its entry carries the marker) and the page reloads
+    WHEN the page comes back
+    THEN the overlay is closed and the stale marker was stripped, not reopened
+    """
+    app, _ = logged_in_with_cross_search_data
+    _login(app=app, page=page)
+
+    open_cross_search_via_trigger(page=page)
+    page.reload()
+    wait_until_visible_css_selector(page=page, css_selector=HPL.SELECTORS_UTUB)
+
+    expect(page.locator(HPL.CROSS_SEARCH_MODE).first).to_be_hidden()
+    marker = page.evaluate("window.history.state?.crossSearchOpen === true")
+    assert marker is False
 
 
 def test_submit_button_runs_search(page: Page, logged_in_with_cross_search_data):
@@ -561,3 +800,96 @@ def test_deleting_a_recent_search_removes_it(
 
     # It was the last entry, so the whole history list is removed from the DOM.
     expect(page.locator(HPL.CROSS_SEARCH_HISTORY_LIST)).to_have_count(0)
+
+
+_LUMINANCE_JS = """(selector) => {
+    const element = document.querySelector(selector);
+    if (!element) return null;
+    const channels = getComputedStyle(element).color.match(/[\\d.]+/g).map(Number);
+    const [red, green, blue] = channels.slice(0, 3).map((channel) => {
+        const unit = channel / 255;
+        return unit <= 0.03928 ? unit / 12.92 : Math.pow((unit + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}"""
+# On the white light-theme panel, text at least this dark is legible; the broken
+# whitesmoke text measured ~0.91.
+MAX_LIGHT_TEXT_LUMINANCE = 0.4
+
+
+def test_search_options_modal_text_is_dark_on_light_theme(
+    page: Page, logged_in_with_cross_search_data
+):
+    """
+    GIVEN the light theme and the cross-UTub search options modal open
+    WHEN the intro, a field label and a priority arrow are measured
+    THEN their text colour is dark enough to read on the white surface and the close X is not inverted
+    """
+    app, _ = logged_in_with_cross_search_data
+    _login(app=app, page=page)
+    page.evaluate("document.documentElement.setAttribute('data-theme', 'light')")
+
+    open_cross_search_via_trigger(page=page)
+    open_cross_search_settings(page=page)
+    wait_until_visible_css_selector(
+        page=page, css_selector=f"{HPL.CROSS_SEARCH_FIELD_CONTROLS} .crossSearchFieldUp"
+    )
+
+    selectors = [
+        f"{HPL.CROSS_SEARCH_SETTINGS_MODAL} .crossSearchSettingsIntro",
+        f"{HPL.CROSS_SEARCH_FIELD_CONTROLS} .crossSearchFieldLabel",
+        f"{HPL.CROSS_SEARCH_FIELD_CONTROLS} .crossSearchFieldDown",
+    ]
+    for selector in selectors:
+        luminance = page.evaluate(_LUMINANCE_JS, selector)
+        assert luminance is not None, selector
+        assert luminance < MAX_LIGHT_TEXT_LUMINANCE, f"{selector}: {luminance:.2f}"
+
+    close_filter = page.evaluate(
+        "(selector) => getComputedStyle(document.querySelector(selector)).filter",
+        f"{HPL.CROSS_SEARCH_SETTINGS_MODAL} .btn-close",
+    )
+    assert close_filter == "none"
+
+
+DESKTOP_VIEWPORT = {"width": 1280, "height": 900}
+
+
+def test_navbar_trigger_label_visible_on_desktop(
+    page: Page, logged_in_with_cross_search_data
+):
+    """
+    GIVEN a desktop-width viewport (>= 992px)
+    WHEN the home page renders the navbar search trigger
+    THEN the text label next to the magnifier is visible
+    """
+    app, _ = logged_in_with_cross_search_data
+    page.set_viewport_size(DESKTOP_VIEWPORT)
+    _login(app=app, page=page)
+
+    expect(page.locator(f"{HPL.CROSS_SEARCH_TRIGGER} b")).to_be_visible()
+
+
+def test_search_options_modal_close_is_inverted_on_dark_theme(
+    page: Page, logged_in_with_cross_search_data
+):
+    """
+    GIVEN the dark theme and the cross-UTub search options modal open
+    WHEN the close X is measured
+    THEN its filter inverts the dark glyph so it is visible on the dark surface
+    """
+    app, _ = logged_in_with_cross_search_data
+    _login(app=app, page=page)
+    page.evaluate("document.documentElement.setAttribute('data-theme', 'dark')")
+
+    open_cross_search_via_trigger(page=page)
+    open_cross_search_settings(page=page)
+    wait_until_visible_css_selector(
+        page=page, css_selector=f"{HPL.CROSS_SEARCH_FIELD_CONTROLS} .crossSearchFieldUp"
+    )
+
+    close_filter = page.evaluate(
+        "(selector) => getComputedStyle(document.querySelector(selector)).filter",
+        f"{HPL.CROSS_SEARCH_SETTINGS_MODAL} .btn-close",
+    )
+    assert "invert" in close_filter

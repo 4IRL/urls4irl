@@ -586,7 +586,7 @@
 }
 
 #TagSearchNoResults {
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--cardURLTextColor);
     text-align: center;
     flex: 1;
     display: flex;
@@ -608,7 +608,7 @@
 }
 
 #noTagsSubheader {
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--cardURLTextColor);
     text-align: center;
     margin: 0;
     padding: 0 1rem 0.25rem;

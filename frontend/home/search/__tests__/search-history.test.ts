@@ -49,7 +49,6 @@ const $ = window.jQuery;
 const SEARCH_MODE_HTML = `
   <button id="toCrossUtubSearch" class="hidden">
     <span id="crossSearchTriggerOpenIcon"></span>
-    <span id="crossSearchTriggerCloseIcon" class="hidden"></span>
   </button>
   <button id="navReturnHome" class="hidden"></button>
   <div id="leftPanel" class="panel"></div>

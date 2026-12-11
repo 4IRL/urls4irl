@@ -50,6 +50,7 @@ Common tasks (see central Makefile-First Command Policy for the general rule):
 | `make generate-endpoints` | Regenerate `docs/endpoints/endpoint-registry.json` + `ENDPOINT_REGISTRY.md` from the live url_map (needs `web` up) |
 | `make audit-endpoints` | Audit the committed endpoint registry against the live app: drift, `@api_route` JS linkage, stale `NO_JS_ENDPOINTS`/`INDIRECT_JS_ENDPOINTS` entries, markdown freshness (exits 1 on any finding; needs `web` up) |
 | `make endpoint-info e=<route>` | Show what touches a route (`e=` endpoint, rule, or `'METHOD /rule'`), read from the committed JSON (host-native, no stack needed) |
+| `make lint-manifest NOTIFS_SRC=<path>` | Lint `.notifs/manifest.json` with the 4irl-notifs checkout pinned in `lint.yml` (fails closed when `NOTIFS_SRC` is unset, not a directory, or at a different sha; CI runs the same target) |
 | `make audit-pins` | Fail unless every dependency manifest, image tag, pip install and action ref is exactly pinned (host-only, no stack; also run by `make lint`) |
 | `make help` | List all available make commands |
 

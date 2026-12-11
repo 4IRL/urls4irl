@@ -1,13 +1,15 @@
 {
   "app_id": "urls4irl",
   "destinations": [
-    {
-      "name": "urls4irl_ops",
-      "type": "discord",
-      "secrets": { "webhook_url": { "env": "NOTIFICATION_URL" } }
-    }
+    { "name": "urls4irl_ops", "type": "discord", "kind": "health", "registered": "runtime" },
+    { "name": "urls4irl_contact", "type": "discord", "kind": "business", "registered": "runtime" },
+    { "name": "urls4irl_activity", "type": "discord", "kind": "business", "registered": "runtime" }
   ],
-  "routes": [{ "channel": "ops", "destinations": ["urls4irl_ops"] }],
+  "routes": [
+    { "channel": "ops", "destinations": ["urls4irl_ops"] },
+    { "channel": "contact", "destinations": ["urls4irl_contact"] },
+    { "channel": "activity", "destinations": ["urls4irl_activity"] }
+  ],
   "heartbeats": [
     { "name": "daily_backup", "period": "24h", "grace": "3h", "destinations": ["urls4irl_ops"] },
     { "name": "metrics_flush", "period": "1m", "grace": "5m", "destinations": ["urls4irl_ops"] },
