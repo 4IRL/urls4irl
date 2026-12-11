@@ -329,6 +329,16 @@ describe("share screen init", () => {
       expect(document.activeElement?.id).toBe("ShareFormNote");
     });
 
+    it("400 with several non-field error keys -> one note with the first message", () => {
+      failWith({
+        status: 400,
+        json: { errors: { urlString: ["First bad"], other: ["Second bad"] } },
+      });
+      const text = note().textContent ?? "";
+      expect(text).toContain("First bad");
+      expect(text.includes("Second bad")).toBe(false);
+    });
+
     it("400 tag limit (message only) -> focused note and tags field flagged", () => {
       failWith({ status: 400, json: { message: "Too many tags" } });
       expect(note().textContent).toBe("Too many tags");

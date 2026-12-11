@@ -286,6 +286,7 @@ export function initShare(): void {
     const errors = isObject(body.errors) ? body.errors : null;
     if (errors) {
       let firstInvalid: HTMLInputElement | null = null;
+      let firstNoteMessage: string | null = null;
       for (const [key, messages] of Object.entries(errors)) {
         const candidate = Array.isArray(messages) ? messages[0] : messages;
         const message =
@@ -300,8 +301,11 @@ export function initShare(): void {
           firstInvalid ??= tagsInput;
         } else {
           invalidUrl = key === "urlString" || invalidUrl;
-          showNote({ text: message, focus: false });
+          firstNoteMessage ??= message;
         }
+      }
+      if (firstNoteMessage !== null) {
+        showNote({ text: firstNoteMessage, focus: false });
       }
       updateSave();
       if (firstInvalid) firstInvalid.focus();
