@@ -93,6 +93,50 @@ def _assert_home_leaves_stash(client: FlaskClient, page: str) -> None:
 
 
 # --------------------------------------------------------------------------- #
+# Splash `next=/share/add` gate
+# --------------------------------------------------------------------------- #
+
+SHARE_WAITING_MARKER = b'id="ShareLinkWaitingNote"'
+
+
+def test_splash_share_add_next_opens_login_line(app: Flask) -> None:
+    """
+    GIVEN an anonymous visitor
+    WHEN they load / with only next=/share/add
+    THEN the login modal shows the share-waiting line and the login hint
+    """
+    response = app.test_client().get(f"/?next={SHARE_ADD_PATH}")
+
+    assert response.status_code == 200
+    assert SHARE_WAITING_MARKER in response.data
+    assert b'data-auth-modal-hint="login"' in response.data
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        f"next={SHARE_ADD_PATH}&x=1",
+        f"next={SHARE_ADD_PATH}&email_change_status=confirmed",
+        f"next={SHARE_ADD_PATH}/",
+        f"next={SHARE_ADD_PATH}%3Fx%3D1",
+    ],
+)
+def test_splash_share_add_next_with_extra_params_does_not_open_login_line(
+    app: Flask, query: str
+) -> None:
+    """
+    GIVEN an anonymous visitor
+    WHEN they load / with next=/share/add plus a sibling param, or a non-exact next
+    THEN the share-waiting line and login hint are not rendered
+    """
+    response = app.test_client().get(f"/?{query}")
+
+    assert response.status_code == 200
+    assert SHARE_WAITING_MARKER not in response.data
+    assert b'data-auth-modal-hint="login"' not in response.data
+
+
+# --------------------------------------------------------------------------- #
 # Password login
 # --------------------------------------------------------------------------- #
 
