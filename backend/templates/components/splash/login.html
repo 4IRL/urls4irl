@@ -7,7 +7,7 @@
     <div class="modal-body">
         <div id="SplashModalAlertBanner" class="alert alert-banner-splash-modal-hide" role="alert"></div>
         {% if share_link_waiting %}
-        <p id="ShareLinkWaitingNote" class="text-muted">Your shared link is waiting. Log in to add it.</p>
+        <p id="ShareLinkWaitingNote" class="text-muted">{{ CONSTANTS.STRINGS.SHARE_TARGET_LOGIN_WAITING }}</p>
         {% endif %}
         <fieldset class="form-group">
             <div class="form-group first-in-register-login-form">

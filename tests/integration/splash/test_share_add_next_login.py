@@ -15,6 +15,7 @@ from flask.wrappers import Response
 
 from backend.utils.all_routes import OAUTH_ROUTES, ROUTES
 from backend.utils.strings.splash_form_strs import LOGIN_FORM
+from backend.utils.strings.ui_testing_strs import UI_TEST_STRINGS
 from tests.integration.splash import test_oauth_github as github_module
 from tests.integration.splash import test_oauth_google as google_module
 from tests.integration.splash.test_share_target_login import (
@@ -29,7 +30,7 @@ from tests.utils_for_test import get_csrf_token
 
 pytestmark = pytest.mark.splash
 
-WAITING_LINE = "Your shared link is waiting"
+WAITING_LINE = UI_TEST_STRINGS.SHARE_TARGET_LOGIN_WAITING
 
 
 def _password_login(client: FlaskClient, next_value: str | None) -> Response:
