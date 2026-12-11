@@ -1,4 +1,4 @@
-/* Standalone share screen (GET /share/add). Tokens only, static labels above inputs. */
+/* Standalone share screen (GET /share/add). Design tokens (no on-primary token exists, so .share-save uses literal white as elsewhere), static labels above inputs. */
 
 .share-main [hidden] {
     display: none !important;
@@ -253,12 +253,12 @@
 
 .share-field-error {
     margin: 0;
-    color: red;
+    color: var(--removeIconColor);
     font-size: var(--fs-sm);
 }
 
 .share-input[aria-invalid="true"] {
-    border-color: red;
+    border-color: var(--removeIconColor);
 }
 
 .share-actions {
