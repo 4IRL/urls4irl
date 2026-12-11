@@ -19,6 +19,19 @@ export function is429Handled(xhr: JQuery.jqXHR): boolean {
   return !!(xhr as RateLimitedXHR)._429Handled;
 }
 
+function jsonBodyOptions(
+  data: Record<string, unknown> | unknown[] | null | undefined,
+): { data?: string; contentType?: string } {
+  const isJsonBody =
+    data !== null &&
+    typeof data === "object" &&
+    !Array.isArray(data) &&
+    Object.keys(data).length > 0;
+  return isJsonBody
+    ? { data: JSON.stringify(data), contentType: "application/json" }
+    : {};
+}
+
 /**
  * Makes an AJAX request. The global `$.ajaxPrefilter` in `csrf.ts` is the
  * single canonical handler for 429 rate-limit responses (emits
@@ -42,19 +55,6 @@ export function ajaxCall(
     ...jsonBodyOptions(data),
     timeout: timeout,
   });
-}
-
-function jsonBodyOptions(
-  data: Record<string, unknown> | unknown[] | null | undefined,
-): { data?: string; contentType?: string } {
-  const isJsonBody =
-    data !== null &&
-    typeof data === "object" &&
-    !Array.isArray(data) &&
-    Object.keys(data).length > 0;
-  return isJsonBody
-    ? { data: JSON.stringify(data), contentType: "application/json" }
-    : {};
 }
 
 /**
