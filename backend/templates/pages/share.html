@@ -32,8 +32,8 @@
         </svg>
         <input id="ShareSearch" class="share-input" type="search" placeholder="{{ CONSTANTS.STRINGS.SHARE_TARGET_SEARCH_PLACEHOLDER }}" autocomplete="off" autocapitalize="off" spellcheck="false">
       </div>
-      <div id="ShareUtubList" class="share-utub-list" role="radiogroup" aria-label="Choose a UTub"></div>
-      <p id="ShareNoMatches" class="share-note" hidden>No UTubs match</p>
+      <div id="ShareUtubList" class="share-utub-list" role="radiogroup" aria-label="{{ CONSTANTS.STRINGS.SHARE_TARGET_CHOOSE_UTUB }}"></div>
+      <p id="ShareNoMatches" class="share-note" hidden>{{ CONSTANTS.STRINGS.SHARE_TARGET_NO_MATCHES }}</p>
       <button id="ShareShowMore" class="shareShowMore" type="button" hidden>Show more</button>
     </div>
     <script id="share-utubs-data" type="application/json">{{ share_utubs | tojson }}</script>
@@ -45,7 +45,7 @@
       <label class="share-label" for="ShareTags">Tags (optional)</label>
       <div id="ShareTagChips" class="share-tag-chips"></div>
       <input id="ShareTags" class="share-input" type="text" maxlength="{{ CONSTANTS.TAGS.MAX_TAG_LENGTH }}" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <button id="ShareSave" class="share-save" type="submit" aria-disabled="true">Choose a UTub</button>
+      <button id="ShareSave" class="share-save" type="submit" aria-disabled="true">{{ CONSTANTS.STRINGS.SHARE_TARGET_CHOOSE_UTUB }}</button>
     </form>
     {% endif %}
 
