@@ -17,7 +17,7 @@ export function clearShare(): void {
       credentials: "same-origin",
       headers: token === undefined ? {} : { "X-CSRFToken": token },
     });
-    Promise.resolve(request).catch((error: unknown) => {
+    request.catch((error: unknown) => {
       log("share clear failed", error);
     });
   } catch (error) {
