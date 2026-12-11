@@ -150,7 +150,7 @@
 }
 
 /* Picker rows (built by share.ts) */
-.shareRow {
+.share-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -162,14 +162,14 @@
     cursor: pointer;
 }
 
-.shareRowLeft {
+.share-row-left {
     display: flex;
     align-items: center;
     gap: 0.5rem;
     min-width: 0;
 }
 
-.shareRadio {
+.share-radio {
     flex: 0 0 auto;
     width: 18px;
     height: 18px;
@@ -177,11 +177,11 @@
     border-radius: 50%;
 }
 
-.sharePicked {
+.share-picked {
     border: 1px solid var(--deckSelectionGreen);
 }
 
-.sharePicked .shareRadio {
+.share-picked .share-radio {
     background: radial-gradient(
         circle,
         var(--deckSelectionGreen) 0 45%,
@@ -190,15 +190,15 @@
     border-color: var(--deckSelectionGreen);
 }
 
-.shareLocked {
+.share-locked {
     cursor: not-allowed;
 }
 
-.shareLocked .shareRowLeft {
+.share-locked .share-row-left {
     opacity: 0.4;
 }
 
-.shareLockedNote {
+.share-locked-note {
     margin-left: 0.5rem;
     font-size: var(--fs-xs);
 }
@@ -206,9 +206,9 @@
 /* Buttons and links */
 .share-save,
 .share-secondary,
-.shareShowMore,
-.shareDone,
-.shareOpen {
+.share-show-more,
+.share-done,
+.share-open {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -233,19 +233,19 @@
 }
 
 .share-secondary,
-.shareShowMore,
-.shareDone,
-.shareOpen {
+.share-show-more,
+.share-done,
+.share-open {
     border: 1px solid var(--grayBadgeSelection);
     background: transparent;
     color: var(--UTubDescriptionColor);
 }
 
-.shareRow:focus-visible,
-.shareShowMore:focus-visible,
+.share-row:focus-visible,
+.share-show-more:focus-visible,
 .share-save:focus-visible,
-.shareDone:focus-visible,
-.shareOpen:focus-visible,
+.share-done:focus-visible,
+.share-open:focus-visible,
 .share-secondary:focus-visible {
     outline: 2px solid var(--deckSelectionGreen);
     outline-offset: 2px;
@@ -279,7 +279,7 @@
     list-style: none;
 }
 
-.shareChip {
+.share-chip {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
@@ -290,7 +290,7 @@
     font-size: var(--fs-sm);
 }
 
-.shareChipRemove {
+.share-chip-remove {
     min-width: 1.75rem;
     min-height: 1.75rem;
     background: transparent;
@@ -298,23 +298,23 @@
     color: inherit;
 }
 
-.shareChipRemove::before {
+.share-chip-remove::before {
     content: "\00d7";
 }
 
-.shareChipRemove:focus-visible,
+.share-chip-remove:focus-visible,
 .share-form-note a:focus-visible,
 .share-form-note button:focus-visible {
     outline: 2px solid var(--deckSelectionGreen);
     outline-offset: 2px;
 }
 
-.sharePinned {
+.share-pinned {
     margin-left: var(--space-2);
     font-size: var(--fs-xs);
 }
 
-.shareSentinel {
+.share-sentinel {
     height: 1px;
 }
 
@@ -327,7 +327,7 @@
 }
 
 @media (any-pointer: coarse) {
-    .shareRow {
+    .share-row {
         min-height: 2.75rem;
     }
 }

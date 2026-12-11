@@ -230,7 +230,7 @@ export function initShare(): void {
     byId("ShareSavedTags").replaceChildren(
       ...chosenTags.map((tag) => {
         const item = document.createElement("li");
-        item.className = "shareChip";
+        item.className = "share-chip";
         item.textContent = tag;
         return item;
       }),

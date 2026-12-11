@@ -87,35 +87,35 @@ export function initPicker({
   function buildRow(utub: ShareUtub): HTMLElement {
     const row = document.createElement("div");
     const disabled = isDisabled(utub);
-    row.className = "shareRow";
+    row.className = "share-row";
     row.setAttribute("role", "radio");
     row.dataset.utubId = String(utub.id);
     row.setAttribute("aria-checked", String(utub.id === pickedId));
-    if (utub.id === pickedId) row.classList.add("sharePicked");
+    if (utub.id === pickedId) row.classList.add("share-picked");
     if (disabled) {
-      row.classList.add("shareLocked");
+      row.classList.add("share-locked");
       row.setAttribute("aria-disabled", "true");
     }
 
     const left = document.createElement("span");
-    left.className = "shareRowLeft";
+    left.className = "share-row-left";
     const radio = document.createElement("span");
-    radio.className = "shareRadio";
+    radio.className = "share-radio";
     radio.setAttribute("aria-hidden", "true");
     const name = document.createElement("span");
-    name.className = "shareName";
+    name.className = "share-name";
     name.textContent = utub.name;
     left.append(radio, name);
     if (utub.isPinned) {
       const pinned = document.createElement("span");
-      pinned.className = "sharePinned";
+      pinned.className = "share-pinned";
       pinned.textContent = APP_CONFIG.strings.UTUB_PINNED_ROW_LABEL;
       left.append(pinned);
     }
     row.append(left);
     if (disabled) {
       const note = document.createElement("span");
-      note.className = "shareLockedNote";
+      note.className = "share-locked-note";
       note.textContent = utub.unavailable
         ? APP_CONFIG.strings.SHARE_TARGET_UNAVAILABLE_LABEL
         : APP_CONFIG.strings.SHARE_TARGET_LOCKED_LABEL;
@@ -156,7 +156,7 @@ export function initPicker({
     observer = null;
     if (hasMore) {
       const sentinel = document.createElement("div");
-      sentinel.className = "shareSentinel";
+      sentinel.className = "share-sentinel";
       sentinel.setAttribute("aria-hidden", "true");
       list.append(sentinel);
       if (typeof IntersectionObserver === "function") {
