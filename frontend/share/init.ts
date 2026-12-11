@@ -14,8 +14,8 @@ import type { TagChips } from "./tags.js";
 const log = debug("share");
 
 // Mirrors backend/share_target/constants.py (SHARE_TARGET_SHARE_CLIENT_HEADER/VALUE).
-export const SHARE_CLIENT_HEADER = "X-U4I-Share-Client";
-export const SHARE_CLIENT_VALUE = "1";
+const SHARE_CLIENT_HEADER = "X-U4I-Share-Client";
+const SHARE_CLIENT_VALUE = "1";
 
 const SAVE_TIMEOUT_MS = 10_000;
 const REFETCH_TIMEOUT_MS = 10_000;
