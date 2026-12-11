@@ -233,10 +233,6 @@ const appConfig = {
     UTUB_ROW_MEMBER_SINGULAR: "member",
     UTUB_ROW_MEMBER_PLURAL: "members",
     UTUB_PINNED_ROW_LABEL: "Pinned",
-    SHARE_TARGET_NO_UTUBS:
-      "Create a UTub first, then you can add this link to it.",
-    SHARE_TARGET_ALL_LOCKED:
-      "All your UTubs are locked. Unlock one, or create a new UTub, to add this link.",
     SHARE_TARGET_LOCKED_NOTICE:
       "That UTub is locked, so the shared link wasn't added.",
     SHARE_TARGET_CHOOSE_UTUB: "Choose a UTub",

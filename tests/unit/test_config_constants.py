@@ -601,8 +601,6 @@ def test_generate_strings_js_includes_share_target_strings():
     """The share screen TS reads each of these through APP_CONFIG.strings."""
     strings = generate_strings_js()
     expected = {
-        "SHARE_TARGET_NO_UTUBS": SHARE_TARGET_STRS.NO_UTUBS,
-        "SHARE_TARGET_ALL_LOCKED": SHARE_TARGET_STRS.ALL_LOCKED,
         "SHARE_TARGET_LOCKED_NOTICE": SHARE_TARGET_STRS.LOCKED_NOTICE,
     }
     for key, value in expected.items():
