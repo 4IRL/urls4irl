@@ -31,7 +31,7 @@ from backend.share_target.services import (
     peek_pending_share,
 )
 from backend.utils.all_routes import ROUTES
-from backend.utils.constants import CONSTANTS, provide_config_for_constants
+from backend.utils.constants import URL_CONSTANTS, provide_config_for_constants
 from backend.utils.strings.config_strs import CONFIG_ENVS
 from backend.utils.strings.email_validation_strs import EMAILS
 from backend.utils.strings.model_strs import MODELS
@@ -56,7 +56,7 @@ def _splash_with_share_next() -> str:
 def _title_prefill(pending: PendingShare) -> str:
     """Shared title (else the link's hostname), cut to the URL title max length."""
     title = pending.title.strip() or urlsplit(pending.url).hostname or ""
-    return title[: CONSTANTS.URLS.MAX_URL_TITLE_LENGTH]
+    return title[: URL_CONSTANTS.MAX_URL_TITLE_LENGTH]
 
 
 def _no_store(response: Response) -> Response:
