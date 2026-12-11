@@ -43,7 +43,6 @@ export function initTagChips({
         const remove = document.createElement("button");
         remove.type = "button";
         remove.className = "shareChipRemove";
-        remove.textContent = "×";
         remove.setAttribute(
           "aria-label",
           fmt(APP_CONFIG.strings.SHARE_TARGET_TAG_REMOVE_LABEL)({ tag }),

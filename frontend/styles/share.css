@@ -298,6 +298,10 @@
     color: inherit;
 }
 
+.shareChipRemove::before {
+    content: "\00d7";
+}
+
 .shareChipRemove:focus-visible,
 .share-form-note a:focus-visible,
 .share-form-note button:focus-visible {
