@@ -130,7 +130,11 @@ def splash_page() -> WerkzeugResponse | str:
         if len(request.args) == 1 and len(request.args.getlist("next")) == 1
         else None
     )
-    share_next = len(request.args) == 1 and is_share_add_next(request.args.get("next"))
+    share_next = (
+        len(request.args) == 1
+        and len(request.args.getlist("next")) == 1
+        and is_share_add_next(request.args.get("next"))
+    )
     if current_user.is_authenticated:
         safe_add_log(f"User={current_user} already logged in")
         if invite_target and current_user.email_validated:

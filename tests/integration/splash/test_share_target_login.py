@@ -119,6 +119,8 @@ def test_splash_share_add_next_opens_login_line(app: Flask) -> None:
         f"next={SHARE_ADD_PATH}&email_change_status=confirmed",
         f"next={SHARE_ADD_PATH}/",
         f"next={SHARE_ADD_PATH}%3Fx%3D1",
+        f"next={SHARE_ADD_PATH}&next={SHARE_ADD_PATH}",
+        f"next={SHARE_ADD_PATH}&next=/elsewhere",
     ],
 )
 def test_splash_share_add_next_with_extra_params_does_not_open_login_line(
