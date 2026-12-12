@@ -38,6 +38,9 @@ jobs:
       - name: Typecheck (tsc, app + test + node-side tsconfigs)
         run: make typecheck
 
+      - name: nginx -t the hand-installed host configs
+        run: make lint-nginx
+
       # The manifest is otherwise linted only inside the dispatch-only notifs-exchange.yml, after a key could be
       # minted. Same hub commit as that workflow's pin; a unit test keeps the two equal.
       - name: Checkout 4irl-notifs (offline manifest lint)
