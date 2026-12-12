@@ -88,6 +88,13 @@ class INVITE_LINK_ROUTES:
     JOIN_INVITE_PAGE = _INVITE_LINKS + "join_invite_page"
 
 
+class SHARE_TARGET_ROUTES:
+    _SHARE_TARGET = "share_target."
+    SHARE = _SHARE_TARGET + "share"
+    SHARE_ADD = _SHARE_TARGET + "share_add"
+    CLEAR_SHARE = _SHARE_TARGET + "clear_share"
+
+
 class USER_ROUTES:
     _USERS = "users."
     LOGOUT = _USERS + "logout"
@@ -174,6 +181,7 @@ class SYSTEM_ROUTES:
     _SYSTEM = "system."
     HEALTH = _SYSTEM + "health"
     HEALTH_DEEP = _SYSTEM + "health_deep"
+    SERVICE_WORKER = _SYSTEM + "service_worker"
 
 
 class UTUB_ROUTES:
@@ -257,6 +265,7 @@ class ROUTES:
     URLS = URL_ROUTES
     SHORT_LINKS = SHORT_LINK_ROUTES
     INVITE_LINKS = INVITE_LINK_ROUTES
+    SHARE_TARGET = SHARE_TARGET_ROUTES
     USERS = USER_ROUTES
     ACCOUNT_AND_SETTINGS = ACCOUNT_AND_SETTING_ROUTES
     ADMIN = ADMIN_ROUTES
@@ -377,6 +386,10 @@ JS_ROUTES: dict[str, JsRoute] = {
     "crossUtubSearch": JsRoute(SEARCH_ROUTES.SEARCH, {}),
     # Metrics ingest (emitted from every page)
     "metricsIngest": JsRoute(METRICS_ROUTES.INGEST, {}),
+    # Offline-fallback service worker (registered from main.ts / splash.ts)
+    "serviceWorker": JsRoute(SYSTEM_ROUTES.SERVICE_WORKER, {}),
+    # Share screen: fire-and-forget stash clear on Done / Open
+    "shareDone": JsRoute(SHARE_TARGET_ROUTES.CLEAR_SHARE, {}),
 }
 
 ADMIN_JS_ROUTES: dict[str, JsRoute] = {

@@ -19,6 +19,19 @@ export function is429Handled(xhr: JQuery.jqXHR): boolean {
   return !!(xhr as RateLimitedXHR)._429Handled;
 }
 
+function jsonBodyOptions(
+  data: Record<string, unknown> | unknown[] | null | undefined,
+): { data?: string; contentType?: string } {
+  const isJsonBody =
+    data !== null &&
+    typeof data === "object" &&
+    !Array.isArray(data) &&
+    Object.keys(data).length > 0;
+  return isJsonBody
+    ? { data: JSON.stringify(data), contentType: "application/json" }
+    : {};
+}
+
 /**
  * Makes an AJAX request. The global `$.ajaxPrefilter` in `csrf.ts` is the
  * single canonical handler for 429 rate-limit responses (emits
@@ -36,19 +49,37 @@ export function ajaxCall(
   data: Record<string, unknown> | unknown[] | null | undefined,
   timeout: number = 1000,
 ): JQuery.jqXHR {
-  const isJsonBody =
-    data !== null &&
-    typeof data === "object" &&
-    !Array.isArray(data) &&
-    Object.keys(data).length > 0;
-
   return $.ajax({
     type: type,
     url: url,
-    ...(isJsonBody
-      ? { data: JSON.stringify(data), contentType: "application/json" }
-      : {}),
+    ...jsonBodyOptions(data),
     timeout: timeout,
+  });
+}
+
+/**
+ * Same request as `ajaxCall` plus per-request headers. Used only by callers that
+ * must send a custom header (the share screen's save call).
+ */
+export function ajaxCallWithHeaders({
+  type,
+  url,
+  data,
+  headers,
+  timeout = 1000,
+}: {
+  type: string;
+  url: string;
+  data: Record<string, unknown> | unknown[] | null | undefined;
+  headers: Record<string, string>;
+  timeout?: number;
+}): JQuery.jqXHR {
+  return $.ajax({
+    type,
+    url,
+    ...jsonBodyOptions(data),
+    headers,
+    timeout,
   });
 }
 

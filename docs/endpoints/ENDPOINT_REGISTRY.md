@@ -937,6 +937,35 @@ Mechanical map of every app route: handler, decorators, service, schema, templat
 - **Template:** —
 - **JS:** keys: `crossUtubSearch`
 
+## share_target
+
+### `GET /share` — `share_target.share`
+
+- **Handler:** `backend/share_target/routes.py:share`
+- **Decorators:** `limiter.limit(SHARE_TARGET_RATE_LIMIT)`
+- **Service:** —
+- **Schema:** —
+- **Template:** —
+- **JS:** no-js: full-page-navigation
+
+### `GET /share/add` — `share_target.share_add`
+
+- **Handler:** `backend/share_target/routes.py:share_add`
+- **Decorators:** `limiter.limit(SHARE_TARGET_RATE_LIMIT)`
+- **Service:** —
+- **Schema:** —
+- **Template:** `pages/share.html`
+- **JS:** no-js: full-page-navigation
+
+### `POST /share/done` — `share_target.clear_share`
+
+- **Handler:** `backend/share_target/routes.py:clear_share`
+- **Decorators:** `limiter.limit(SHARE_TARGET_RATE_LIMIT)`
+- **Service:** —
+- **Schema:** —
+- **Template:** —
+- **JS:** keys: `shareDone`
+
 ## short_links
 
 ### `GET /s/<code>` — `short_links.resolve_short_link`
@@ -1131,6 +1160,15 @@ Mechanical map of every app route: handler, decorators, service, schema, templat
 - **Schema:** response: `backend.schemas.system.DeepHealthResponseSchema`; status: 200 `backend.schemas.system.DeepHealthResponseSchema`, 401 `backend.schemas.base.StatusMessageResponseSchema`, 429 `backend.schemas.base.StatusMessageResponseSchema`, 503 `backend.schemas.system.DeepHealthResponseSchema`
 - **Template:** —
 - **JS:** no-js: infra-probe
+
+### `GET /sw.js` — `system.service_worker`
+
+- **Handler:** `backend/system/routes.py:service_worker`
+- **Decorators:** `limiter.exempt`
+- **Service:** —
+- **Schema:** —
+- **Template:** —
+- **JS:** keys: `serviceWorker`
 
 ## urls
 

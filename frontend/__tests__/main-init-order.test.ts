@@ -30,6 +30,10 @@ vi.mock("../store/app-store.js", () => ({
   subscribe: vi.fn(),
 }));
 
+vi.mock("../lib/register-sw.js", () => ({
+  registerServiceWorker: track("registerServiceWorker"),
+}));
+
 vi.mock("../lib/initial-state.js", () => ({
   loadInitialUtubState: track("loadInitialUtubState"),
   loadInitialPreferencesState: track("loadInitialPreferencesState"),

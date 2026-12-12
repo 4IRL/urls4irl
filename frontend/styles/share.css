@@ -1,0 +1,339 @@
+/* Standalone share screen (GET /share/add). Design tokens (no on-primary token exists, so .share-save uses literal white as elsewhere), static labels above inputs. */
+
+.share-main [hidden] {
+    display: none !important;
+}
+
+.share-main {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 460px;
+    padding: var(--space-8) var(--space-4);
+    background: var(--defaultPageBackgroundColor);
+    color: var(--UTubDescriptionColor);
+    font-family: var(--font-display);
+}
+
+.share-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    width: 100%;
+    max-width: 36rem;
+    padding: var(--space-6);
+    background: var(--panelBackgroundColor);
+    border: 2px solid var(--borderColor);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-md), var(--shadow-glow-green);
+}
+
+.share-heading,
+.share-panel h2 {
+    margin: 0;
+    color: var(--UTubDescriptionColor);
+    font-size: var(--fs-xl);
+    font-weight: var(--fw-bold);
+    text-align: left;
+}
+
+.share-panel h2 {
+    font-size: var(--fs-lg);
+}
+
+.share-label {
+    display: block;
+    margin-bottom: var(--space-1);
+    color: var(--deckSelectionGreen);
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-bold);
+}
+
+.share-link-card,
+.share-message-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    background: var(--cardBackgroundColor);
+    border: 1px solid var(--borderColor);
+    border-radius: var(--radius-card);
+}
+
+.share-message-card p,
+.share-link-card p {
+    margin: 0;
+}
+
+.share-link-url {
+    color: var(--cardURLTextColor);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: var(--fs-sm);
+    word-break: break-all;
+}
+
+.share-note {
+    margin: 0;
+    color: var(--cardURLTextColor);
+    font-size: var(--fs-sm);
+}
+
+.share-picker,
+.share-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.share-input {
+    width: 100%;
+    min-height: 2.25rem;
+    padding: var(--space-2) var(--space-3);
+    background: var(--pageBackgroundColor);
+    border: 1px solid var(--borderColor);
+    border-radius: var(--radius-md);
+    color: var(--textPrimary);
+    font-size: var(--fs-md);
+}
+
+/* Search field: leading icon (magnifying glass, as in the navbar search) inside
+   the box; theme-aware token colors for icon and placeholder. */
+.share-search-wrap {
+    position: relative;
+}
+
+.share-search-icon {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--cardURLTextColor);
+    pointer-events: none;
+    z-index: 1;
+}
+
+.share-search-wrap .share-input {
+    padding-left: 32px;
+}
+
+.share-search-wrap .share-input::placeholder {
+    color: var(--cardURLTextColor);
+    opacity: 1;
+}
+
+/* Hide the native search cancel control, as the home filters do. */
+.share-search-wrap .share-input::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.share-utub-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-height: 18rem;
+    overflow-y: auto;
+}
+
+.share-tag-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.share-form-note {
+    padding: var(--space-3) var(--space-4);
+    background: var(--cardBackgroundColor);
+    border: 1px solid var(--borderColor);
+    border-radius: var(--radius-card);
+    font-size: var(--fs-sm);
+}
+
+/* Picker rows (built by picker.ts) */
+.share-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background: var(--cardBackgroundColor);
+    border: 1px solid var(--borderColor);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+}
+
+.share-row-left {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.share-radio {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--grayBadgeSelection);
+    border-radius: 50%;
+}
+
+.share-picked {
+    border: 1px solid var(--deckSelectionGreen);
+}
+
+.share-picked .share-radio {
+    background: radial-gradient(
+        circle,
+        var(--deckSelectionGreen) 0 45%,
+        transparent 50%
+    );
+    border-color: var(--deckSelectionGreen);
+}
+
+.share-locked {
+    cursor: not-allowed;
+}
+
+.share-locked .share-row-left {
+    opacity: 0.4;
+}
+
+.share-locked-note {
+    margin-left: 0.5rem;
+    font-size: var(--fs-xs);
+}
+
+/* Buttons and links */
+.share-save,
+.share-secondary,
+.share-show-more,
+.share-done,
+.share-open {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem; /* 44px touch target */
+    padding: var(--space-2) var(--space-6);
+    border-radius: var(--radius-md);
+    font-size: var(--fs-md);
+    font-weight: var(--fw-bold);
+    text-decoration: none;
+}
+
+.share-save {
+    width: 100%;
+    padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+    border: 1px solid var(--splashGreenSolid);
+    background-color: var(--splashGreenSolid);
+    color: white;
+}
+
+.share-save[aria-disabled="true"] {
+    opacity: 0.4;
+}
+
+.share-secondary,
+.share-show-more,
+.share-done,
+.share-open {
+    border: 1px solid var(--grayBadgeSelection);
+    background: transparent;
+    color: var(--UTubDescriptionColor);
+}
+
+.share-row:focus-visible,
+.share-show-more:focus-visible,
+.share-save:focus-visible,
+.share-done:focus-visible,
+.share-open:focus-visible,
+.share-secondary:focus-visible {
+    outline: 2px solid var(--deckSelectionGreen);
+    outline-offset: 2px;
+}
+
+.share-field-error {
+    margin: 0;
+    color: var(--removeIconColor);
+    font-size: var(--fs-sm);
+}
+
+.share-input[aria-invalid="true"] {
+    border-color: var(--removeIconColor);
+}
+
+.share-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.share-saved {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.share-saved ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.share-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    background: var(--cardBackgroundColor);
+    border: 1px solid var(--borderColor);
+    border-radius: var(--radius-md);
+    font-size: var(--fs-sm);
+}
+
+.share-chip-remove {
+    min-width: 1.75rem;
+    min-height: 1.75rem;
+    background: transparent;
+    border: 0;
+    color: inherit;
+}
+
+.share-chip-remove::before {
+    content: "\00d7";
+}
+
+.share-chip-remove:focus-visible,
+.share-form-note a:focus-visible,
+.share-form-note button:focus-visible {
+    outline: 2px solid var(--deckSelectionGreen);
+    outline-offset: 2px;
+}
+
+.share-pinned {
+    margin-left: var(--space-2);
+    font-size: var(--fs-xs);
+}
+
+.share-sentinel {
+    height: 1px;
+}
+
+.share-save[aria-busy="true"] {
+    cursor: progress;
+}
+
+.share-input[readonly] {
+    opacity: 0.7;
+}
+
+@media (any-pointer: coarse) {
+    .share-row {
+        min-height: 2.75rem;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .share-main {
+        padding: var(--space-4);
+    }
+}

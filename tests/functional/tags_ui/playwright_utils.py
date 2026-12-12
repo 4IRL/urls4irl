@@ -242,6 +242,9 @@ def wait_until_tag_sheet_open(*, page: Page, timeout: int = 10) -> None:
     wait_for_animation_to_end_check_top_lhs_corner(
         page=page, css_selector=HPL.TAG_SHEET
     )
+    # The two-frame corner poll can pass on the near-zero-movement first frames of
+    # the ease-in slide, so a forced tap right after could land mid-slide.
+    wait_for_css_transitions_to_finish(locator=page.locator(HPL.TAG_SHEET).first)
 
 
 def wait_until_tag_sheet_collapsed(*, page: Page, timeout: int = 10) -> None:
@@ -252,6 +255,7 @@ def wait_until_tag_sheet_collapsed(*, page: Page, timeout: int = 10) -> None:
     wait_for_animation_to_end_check_top_lhs_corner(
         page=page, css_selector=HPL.TAG_SHEET
     )
+    wait_for_css_transitions_to_finish(locator=page.locator(HPL.TAG_SHEET).first)
 
 
 def apply_tag_filter_by_id_and_get_shown_urls(

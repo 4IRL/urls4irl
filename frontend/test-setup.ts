@@ -58,6 +58,7 @@ const appConfig = {
   // Default to the non-prod path so tests exercise the ?resetNudges hook
   // (which is disabled in production).
   isProduction: false,
+  serviceWorkerEnabled: false,
   routes: {
     home: "/",
     createUTub: "/utubs",
@@ -114,6 +115,8 @@ const appConfig = {
     contactUs: "/contact",
     crossUtubSearch: "/search",
     metricsIngest: "/api/metrics",
+    serviceWorker: "/sw.js",
+    shareDone: "/share/done",
     // Admin-only keys (backend merges these in only for admins).
     metricsQueryTop: "/api/metrics/query/top",
     metricsQueryTimeseries: "/api/metrics/query/timeseries",
@@ -230,6 +233,38 @@ const appConfig = {
     UTUB_ROW_MEMBER_SINGULAR: "member",
     UTUB_ROW_MEMBER_PLURAL: "members",
     UTUB_PINNED_ROW_LABEL: "Pinned",
+    SHARE_TARGET_LOCKED_NOTICE:
+      "That UTub is locked, so the shared link wasn't added.",
+    SHARE_TARGET_CHOOSE_UTUB: "Choose a UTub",
+    SHARE_TARGET_SAVE_TO: "Save to {name}",
+    SHARE_TARGET_SAVING: "Saving...",
+    SHARE_TARGET_ADD_DETAILS: "Add a title and tags, then save.",
+    SHARE_TARGET_LOCKED_LABEL: "Locked",
+    SHARE_TARGET_UNAVAILABLE_LABEL: "Unavailable",
+    SHARE_TARGET_MATCH_COUNT: "{n} UTubs match",
+    SHARE_TARGET_NO_MATCHES: "No UTubs match",
+    SHARE_TARGET_SAVED_HEADING: "Saved to {name}",
+    SHARE_TARGET_RESTORED_HEADING: "Restored to {name} from trash",
+    SHARE_TARGET_LOST_TAGS: "{n} of its old tags no longer exist.",
+    SHARE_TARGET_SAVED_INSTRUCTION: "Link saved. Press Done to return.",
+    SHARE_TARGET_CLOSE_HINT:
+      "If this window doesn't close, switch back to your previous app.",
+    SHARE_TARGET_OPEN_IN: "Open in {name}",
+    SHARE_TARGET_RETRY: "Retry",
+    SHARE_TARGET_RETRY_NOTE:
+      "Couldn't save. Check your connection and try again.",
+    SHARE_TARGET_RATE_LIMIT_NOTE:
+      "Too many attempts. Wait a moment, then try again.",
+    SHARE_TARGET_DUPLICATE_NOTE: "That link is already in this UTub.",
+    SHARE_TARGET_REFRESH_FAILED: "Couldn't refresh your UTubs. Try again.",
+    SHARE_TARGET_TAGGING_NOT_ALLOWED:
+      "Tags aren't allowed in this UTub. Save again to add the link without tags.",
+    SHARE_TARGET_TITLE_REQUIRED: "Add a title.",
+    SHARE_TARGET_TAG_LIMIT: "You can add up to {n} tags.",
+    SHARE_TARGET_TAG_ADDED: "Added tag {tag}",
+    SHARE_TARGET_TAG_REMOVED: "Removed tag {tag}",
+    SHARE_TARGET_TAG_DUPLICATE: "{tag} is already added",
+    SHARE_TARGET_TAG_REMOVE_LABEL: "Remove tag {tag}",
     ADMIN_ACTION_REASON_LABEL: "Reason",
     ADMIN_ACTION_REASON_REQUIRED: "A reason is required for this action.",
     ADMIN_ACTION_GENERIC_ERROR: "Action failed. Check the server logs.",

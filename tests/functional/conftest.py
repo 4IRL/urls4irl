@@ -229,11 +229,14 @@ def page_without_cookie_banner_cookie(
         else UI_TEST_STRINGS.BASE_URL
     ) + str(provide_port)
 
+    # `service_workers="block"` is defense in depth only: ConfigTestUI already
+    # disables registration (and http://web is not a secure context).
     context = build_page_browser.new_context(
         viewport={
             "width": DESKTOP_VIEWPORT_WIDTH_PX,
             "height": DESKTOP_VIEWPORT_HEIGHT_PX,
-        }
+        },
+        service_workers="block",
     )
     try:
         with recorded_context(
@@ -301,6 +304,7 @@ def page_mobile_portrait_without_cookie_banner_cookie(
         viewport={"width": 420, "height": 900},
         has_touch=True,
         is_mobile=True,
+        service_workers="block",  # defense in depth only; see desktop fixture
     )
     try:
         with recorded_context(

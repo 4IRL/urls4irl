@@ -24,6 +24,7 @@ export default defineConfig({
         "store/**/*.ts",
         "logic/**/*.ts",
         "settings/**/*.ts",
+        "share/**/*.ts",
       ],
       exclude: ["**/*.test.ts", "test-setup.ts", "vitest.config.ts"],
     },

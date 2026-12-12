@@ -1,0 +1,84 @@
+{% extends "pages/layout.html" %}
+{# Standalone share screen (GET /share/add), signed-in users only. Server-renders the
+   non-interactive states and the picker data; frontend/share.ts builds the picker rows
+   and reveals the form. The shared link is only ever rendered escaped, here. #}
+{% block mainbody %}
+<main id="ShareMain" class="share-main" data-share-state="{{ share_state }}">
+  <section class="share-panel" aria-labelledby="ShareHeading">
+    {% if share_state == "link" %}
+    <h1 id="ShareHeading" class="share-heading" tabindex="-1">Add this link to a UTub</h1>
+    <div id="ShareLinkCard" class="share-link-card">
+      <span class="share-label">Link</span>
+      <p id="ShareLinkUrl" class="share-link-url">{{ share_link_url }}</p>
+    </div>
+
+    {% if not share_utubs %}
+    <div id="ShareNoUtubsCard" class="share-message-card" role="status">
+      <p>{{ CONSTANTS.STRINGS.SHARE_TARGET_NO_UTUBS }}</p>
+      <a class="share-secondary" href="/home">{{ CONSTANTS.STRINGS.SHARE_TARGET_OPEN_APP }}</a>
+    </div>
+    {% elif share_all_locked %}
+    <div id="ShareAllLockedCard" class="share-message-card" role="status">
+      <p>{{ CONSTANTS.STRINGS.SHARE_TARGET_ALL_LOCKED }}</p>
+      <a class="share-secondary" href="/home">{{ CONSTANTS.STRINGS.SHARE_TARGET_OPEN_APP }}</a>
+    </div>
+    {% else %}
+    <div id="SharePicker" class="share-picker">
+      <label class="share-label" for="ShareSearch">Search UTubs</label>
+      <div class="share-search-wrap">
+        <svg class="share-search-icon" xmlns="http://www.w3.org/2000/svg" fill="currentColor"
+             height="14" width="14" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0" />
+        </svg>
+        <input id="ShareSearch" class="share-input" type="search" placeholder="{{ CONSTANTS.STRINGS.SHARE_TARGET_SEARCH_PLACEHOLDER }}" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <div id="ShareUtubList" class="share-utub-list" role="radiogroup" aria-label="{{ CONSTANTS.STRINGS.SHARE_TARGET_CHOOSE_UTUB }}"></div>
+      <p id="ShareNoMatches" class="share-note" hidden>{{ CONSTANTS.STRINGS.SHARE_TARGET_NO_MATCHES }}</p>
+      <button id="ShareShowMore" class="share-show-more" type="button" hidden>Show more</button>
+    </div>
+    <script id="share-utubs-data" type="application/json">{{ share_utubs | tojson }}</script>
+
+    <div id="ShareFormNote" class="share-form-note" tabindex="-1" hidden></div>
+    <form id="ShareForm" class="share-form" novalidate hidden>
+      <label class="share-label" for="ShareTitle">Title</label>
+      <input id="ShareTitle" class="share-input" type="text" name="urlTitle" value="{{ share_title_prefill }}" maxlength="{{ CONSTANTS.URLS.MAX_URL_TITLE_LENGTH }}" autocomplete="off">
+      <label class="share-label" for="ShareTags">Tags (optional)</label>
+      <div id="ShareTagChips" class="share-tag-chips"></div>
+      <input id="ShareTags" class="share-input" type="text" maxlength="{{ CONSTANTS.TAGS.MAX_TAG_LENGTH }}" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button id="ShareSave" class="share-save" type="submit" aria-disabled="true">{{ CONSTANTS.STRINGS.SHARE_TARGET_CHOOSE_UTUB }}</button>
+    </form>
+    {% endif %}
+
+    <section id="ShareSaved" class="share-saved" hidden>
+      <p id="ShareSavedLost" class="share-note" hidden></p>
+      <ul id="ShareSavedTags" class="share-tag-chips"></ul>
+      <div class="share-actions">
+        <a id="ShareOpen" class="share-open" href="/home">Open in URLS4IRL</a>
+        <button id="ShareDone" class="share-done" type="button">Done</button>
+      </div>
+      <p id="ShareCloseHint" class="share-note" hidden></p>
+    </section>
+
+    <section id="ShareExpired" class="share-message-card" hidden>
+      <h2 id="ShareExpiredHeading" tabindex="-1">You were signed out. Log in again</h2>
+      <a id="ShareExpiredLogin" class="share-secondary" href="{{ signed_out_login_url }}">Log in</a>
+    </section>
+    {% else %}
+    <h1 id="ShareHeading" class="share-heading" tabindex="-1">Nothing to add</h1>
+    <div id="ShareNoLinkCard" class="share-message-card">
+      <p>{{ CONSTANTS.STRINGS.SHARE_TARGET_NO_LINK_NOTICE }}</p>
+      <p class="share-note">{{ CONSTANTS.STRINGS.SHARE_TARGET_NO_LINK_SECONDARY }}</p>
+      <a id="ShareOpenApp" class="share-secondary" href="/home">{{ CONSTANTS.STRINGS.SHARE_TARGET_OPEN_APP }}</a>
+    </div>
+    {% endif %}
+    <p id="ShareLiveRegion" class="visually-hidden" aria-live="polite"></p>
+  </section>
+</main>
+
+<!-- Initialized by frontend/share.ts -->
+<script nonce="{{ nonce }}" type="module" src="{{ vite_asset('share.ts') }}"></script>
+{% endblock %}
+
+{% block footer %}
+{% include 'components/cookieBanner.html' %}
+{% endblock %}

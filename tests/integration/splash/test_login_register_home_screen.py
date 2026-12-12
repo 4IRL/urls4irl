@@ -2,7 +2,7 @@ import pytest
 from flask import Flask, url_for
 from markupsafe import escape
 
-from backend.utils.all_routes import ROUTES
+from backend.utils.all_routes import OAUTH_ROUTES, ROUTES
 from backend.utils.constants import CONSTANTS
 
 pytestmark = pytest.mark.splash
@@ -42,6 +42,32 @@ def test_post_home_screen_not_logged_in(app_with_server_name, client):
 
         assert response.status_code == 405
         assert len(response.history) == 0
+
+
+def test_oauth_anchors_carry_share_next_only_for_share_detour(
+    app_with_server_name, client
+):
+    """
+    GIVEN the test app with Google and GitHub OAuth configured
+    WHEN the splash is requested with next=/share/add, with another next, and bare
+    THEN only the exact share detour waiting note and OAuth `next` hrefs appear
+    """
+    with app_with_server_name.app_context():
+        splash_url = url_for(ROUTES.SPLASH.SPLASH_PAGE)
+        share_next = url_for(ROUTES.SHARE_TARGET.SHARE_ADD, _external=False)
+        google_href = f'href="{url_for(OAUTH_ROUTES.GOOGLE_LOGIN, next=share_next, _external=False)}"'
+        github_href = f'href="{url_for(OAUTH_ROUTES.GITHUB_LOGIN, next=share_next, _external=False)}"'
+
+    share_data = client.get(splash_url, query_string={"next": share_next}).data
+    assert b'id="ShareLinkWaitingNote"' in share_data
+    assert google_href.encode() in share_data
+    assert github_href.encode() in share_data
+
+    for query in ({"next": "/share/add/"}, {"next": "https://evil.example"}, {}):
+        data = client.get(splash_url, query_string=query).data
+        assert b'id="ShareLinkWaitingNote"' not in data
+        assert google_href.encode() not in data
+        assert github_href.encode() not in data
 
 
 def test_google_oauth_buttons_shown_when_credentials_configured(

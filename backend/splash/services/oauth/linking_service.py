@@ -20,6 +20,7 @@ from backend.schemas.errors import (
     build_message_error_response,
 )
 from backend.schemas.users import LoginRedirectResponseSchema
+from backend.share_target.services import clear_pending_share
 from backend.splash.constants import (
     LOGIN_FAILURE_REASON_BAD_PASSWORD,
     LOGIN_FAILURE_REASON_SUSPENDED,
@@ -511,6 +512,7 @@ def handle_authenticated_oauth_callback(
         logout_user()
         if EMAILS.EMAIL_VALIDATED_SESS_KEY in session.keys():
             session.pop(EMAILS.EMAIL_VALIDATED_SESS_KEY)
+        clear_pending_share()
         return redirect(url_for(ROUTES.SPLASH.SPLASH_PAGE))
 
     return redirect(url_for(ROUTES.UTUBS.HOME))

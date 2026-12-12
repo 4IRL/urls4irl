@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.config import ConfigTest
+from backend.config import ConfigTest, ConfigTestUI, env_flag_default_true
 from backend.extensions.url_validation.constants import (
     AUTHORITY_URL_SCHEMES,
     CORE_SCHEMES,
@@ -26,6 +26,10 @@ from backend.utils.strings import url_strs, utub_strs
 from backend.utils.strings.admin_metrics_strs import ADMIN_METRICS_STRINGS
 from backend.utils.strings.config_strs import CONFIG_ENVS
 from backend.utils.strings.json_strs import NOT_AUTHORIZED
+from backend.utils.strings.share_target_strs import (
+    SHARE_TARGET_CLIENT_STRINGS,
+    SHARE_TARGET_STRS,
+)
 from backend.utils.strings.trash_strs import TRASH_UI
 from backend.utubs.constants import MAX_PINNED_UTUBS
 from tests.utils_for_test import create_secondary_app
@@ -61,6 +65,48 @@ def test_provide_config_for_constants_carries_flow_limits():
     for key, value in _read_flow_limit_keys().items():
         assert constants[key] == value
     assert constants["METRIC_FLOWS_MAX_STEPS"] == 8
+
+
+def test_service_worker_flag_defaults_true_when_env_unset(monkeypatch):
+    """
+    GIVEN SERVICE_WORKER_ENABLED is not set in the environment
+    WHEN the env flag is read
+    THEN the service worker stays enabled
+    """
+    monkeypatch.delenv(CONFIG_ENVS.SERVICE_WORKER_ENABLED, raising=False)
+    assert env_flag_default_true(CONFIG_ENVS.SERVICE_WORKER_ENABLED) is True
+
+
+@pytest.mark.parametrize("value", ["false", "FALSE", " False ", "0", "no", "off"])
+def test_service_worker_flag_explicit_false_disables(monkeypatch, value):
+    """
+    GIVEN SERVICE_WORKER_ENABLED is set to an explicit false-like value
+    WHEN the env flag is read
+    THEN the service worker is disabled
+    """
+    monkeypatch.setenv(CONFIG_ENVS.SERVICE_WORKER_ENABLED, value)
+    assert env_flag_default_true(CONFIG_ENVS.SERVICE_WORKER_ENABLED) is False
+
+
+@pytest.mark.parametrize("value", ["true", "1", "", "garbage", "fasle"])
+def test_service_worker_flag_other_values_keep_enabled(monkeypatch, value):
+    """
+    GIVEN SERVICE_WORKER_ENABLED is set to true-like, empty or garbage text
+    WHEN the env flag is read
+    THEN the service worker stays enabled (fail-safe: only explicit false disables)
+    """
+    monkeypatch.setenv(CONFIG_ENVS.SERVICE_WORKER_ENABLED, value)
+    assert env_flag_default_true(CONFIG_ENVS.SERVICE_WORKER_ENABLED) is True
+
+
+def test_test_configs_keep_service_worker_disabled():
+    """
+    GIVEN the test configs
+    WHEN SERVICE_WORKER_ENABLED is read
+    THEN it is False regardless of the environment
+    """
+    assert ConfigTest.SERVICE_WORKER_ENABLED is False
+    assert ConfigTestUI.SERVICE_WORKER_ENABLED is False
 
 
 def test_metrics_config_envs_exist():
@@ -549,6 +595,23 @@ def test_generate_constants_js_includes_max_pinned_utubs():
 
 def test_pin_cap_message_embeds_cap():
     assert str(MAX_PINNED_UTUBS) in utub_strs.UTUB_PINS_CAP_REACHED
+
+
+def test_generate_strings_js_includes_share_target_strings():
+    """The share screen TS reads each of these through APP_CONFIG.strings."""
+    strings = generate_strings_js()
+    expected = {
+        "SHARE_TARGET_LOCKED_NOTICE": SHARE_TARGET_STRS.LOCKED_NOTICE,
+    }
+    for key, value in expected.items():
+        assert key in strings, f"generate_strings_js() is missing {key}"
+        assert strings[key] == value
+    assert "SHARE_TARGET_NO_LINK_NOTICE" not in strings
+    # Jinja-only placeholder: no TS consumer, so it is not bridged.
+    assert "SHARE_TARGET_SEARCH_PLACEHOLDER" not in strings
+    assert SHARE_TARGET_STRS.SEARCH_PLACEHOLDER == "Search for UTubs"
+    for key, value in SHARE_TARGET_CLIENT_STRINGS.items():
+        assert strings[key] == value
 
 
 def test_generate_strings_js_includes_delete_undo_strings():

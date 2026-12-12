@@ -17,7 +17,9 @@ const ajaxLog = debug("ajax");
  * Sets up CSRF token for all AJAX requests
  * Must be called after DOM is ready
  */
-export function setupCSRF(): void {
+export function setupCSRF({
+  replacePageOn429 = true,
+}: { replacePageOn429?: boolean } = {}): void {
   const csrftoken: string | undefined = $("meta[name=csrf-token]").attr(
     "content",
   );
@@ -63,7 +65,11 @@ export function setupCSRF(): void {
         // never re-enters this prefilter. Retry-with-same-batch_id at the metrics
         // layer protects against double-counting. Safe to emit here.
         emit({ event: UI_EVENTS.UI_RATE_LIMIT_HIT });
-        if (contentType && contentType.includes("text/html")) {
+        if (
+          replacePageOn429 &&
+          contentType &&
+          contentType.includes("text/html")
+        ) {
           ajaxLog("429 received, content-type=text/html — replacing page", {
             url: options.url,
             contentType,

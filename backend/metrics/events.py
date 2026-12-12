@@ -52,6 +52,8 @@ class EventName(StrEnum):
     PASSWORD_RESET_REQUESTED = "password_reset_requested"
     REGISTER_REJECTED = "register_rejected"
     REGISTER_SUCCESS = "register_success"
+    SHARE_TARGET_RECEIVED = "share_target_received"
+    SHARE_TARGET_SAVED = "share_target_saved"
     SHORT_LINK_MINTED = "short_link_minted"
     SHORT_LINK_RESOLVED = "short_link_resolved"
     SHORT_LINK_REVOKED = "short_link_revoked"

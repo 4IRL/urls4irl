@@ -46,6 +46,11 @@ from backend.metrics.tag_batch import (
 )
 from backend.metrics.utub_buckets import UTUB_AGE_BUCKETS, UTUB_SIZE_BUCKETS
 from backend.search.constants import SEARCH_FIELD_ORDER_VALUES
+from backend.share_target.constants import (
+    SHARE_TARGET_METRIC_AUTH_STATE_VALUES,
+    SHARE_TARGET_METRIC_OUTCOME_VALUES,
+    SHARE_TARGET_SAVED_REVIVED_VALUES,
+)
 from backend.urls.constants import URL_RESTORE_TARGETS
 
 DAILY_BUCKET_SECONDS: int = 86_400
@@ -176,6 +181,21 @@ EVENT_REGISTRY: dict[EventName, EventRegistryEntry] = {
             "viewer_state": INVITE_LINK_METRIC_VIEWER_STATE_VALUES,
             "outcome": INVITE_LINK_METRIC_VIEW_OUTCOME_VALUES,
         },
+    ),
+    EventName.SHARE_TARGET_RECEIVED: EventRegistryEntry(
+        description="Share-sheet payload received at /share, by outcome and auth state (never the link)",
+        category=EventCategory.DOMAIN,
+        dimensions={
+            "outcome": SHARE_TARGET_METRIC_OUTCOME_VALUES,
+            "auth_state": SHARE_TARGET_METRIC_AUTH_STATE_VALUES,
+        },
+        bucket_seconds=None,
+    ),
+    EventName.SHARE_TARGET_SAVED: EventRegistryEntry(
+        description="Link saved from the share page, by whether it revived a trashed URL (never the link)",
+        category=EventCategory.DOMAIN,
+        dimensions={"revived": SHARE_TARGET_SAVED_REVIVED_VALUES},
+        bucket_seconds=None,
     ),
     EventName.SHORT_LINK_MINTED: EventRegistryEntry(
         description="Share short link created for a UTub URL (not a reuse of an active link)",

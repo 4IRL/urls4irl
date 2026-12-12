@@ -85,6 +85,10 @@ EXPECTED_JS_ROUTE_URLS: dict[str, str] = {
     "crossUtubSearch": "/search",
     # Metrics ingest
     "metricsIngest": "/api/metrics",
+    # Service worker
+    "serviceWorker": "/sw.js",
+    # Share target
+    "shareDone": "/share/done",
 }
 
 EXPECTED_ADMIN_JS_ROUTE_URLS: dict[str, str] = {

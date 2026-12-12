@@ -1,0 +1,73 @@
+body.offline {
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  background: #262b2b;
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.offline .bar {
+  background: #212529;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 1rem;
+  color: rgba(170, 170, 170, 1);
+  font-weight: 700;
+}
+
+.offline .bar img {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+
+.offline main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 1.5rem;
+  gap: 0.75rem;
+}
+
+.offline h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  color: #24a745;
+}
+
+.offline p {
+  margin: 0;
+  color: rgba(140, 155, 157, 1);
+  font-size: 0.95rem;
+  max-width: 28ch;
+  line-height: 1.4;
+}
+
+.offline .retry {
+  margin-top: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  min-width: 8rem;
+  border-radius: 6px;
+  background: #24a745;
+  color: #ffffff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.offline .retry:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}

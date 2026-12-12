@@ -1,6 +1,6 @@
 import time
 
-from flask import Blueprint, current_app, request
+from flask import Blueprint, Response, current_app, request
 
 from backend import limiter
 from backend.api_common.parse_request import api_route
@@ -24,6 +24,23 @@ from backend.utils.strings.health_strs import HEALTH_STRS
 from backend.utils.strings.openapi_strs import OPEN_API
 
 system = Blueprint("system", __name__)
+
+SERVICE_WORKER_TEMPLATE = "pwa/sw.js"
+SERVICE_WORKER_CONTENT_TYPE = "text/javascript; charset=utf-8"
+OFFLINE_URL = "/static/offline/offline.html"
+SERVICE_WORKER_PRECACHE_URLS = [
+    OFFLINE_URL,
+    "/static/offline/offline.css",
+    "/static/favicon/android-chrome-192x192.png",
+]
+
+
+def _build_sw_config() -> dict[str, str | list[str]]:
+    return {
+        "cacheName": f"u4i-offline-{current_app.config[CONFIG_ENVS.ASSET_VERSION]}",
+        "offlineUrl": OFFLINE_URL,
+        "precacheUrls": SERVICE_WORKER_PRECACHE_URLS,
+    }
 
 
 @system.route("/health", methods=["GET"])
@@ -49,6 +66,18 @@ def health() -> FlaskResponse:
         ).to_response()
 
     return APIResponse(status_code=200).to_response()
+
+
+@system.route("/sw.js", methods=["GET"])
+@limiter.exempt
+def service_worker() -> Response:
+    # Rendered via the jinja env, not render_template: the app-level nonce context
+    # processor writes session["nonce"], which raises on this request's NullSession.
+    # Pass any future template variable explicitly.
+    body = current_app.jinja_env.get_template(SERVICE_WORKER_TEMPLATE).render(
+        sw_config=_build_sw_config()
+    )
+    return Response(body, status=200, content_type=SERVICE_WORKER_CONTENT_TYPE)
 
 
 def _unauthorized_response(expected: str | None, provided: str | None) -> FlaskResponse:

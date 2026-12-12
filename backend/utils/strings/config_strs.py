@@ -4,6 +4,7 @@ class CONFIG_ENVS:
     MAILJET_SECRET_KEY = "MAILJET_SECRET_KEY"
     MAILJET_API_KEY = "MAILJET_API_KEY"
     MOCK_EMAIL_SEND = "MOCK_EMAIL_SEND"
+    SERVICE_WORKER_ENABLED = "SERVICE_WORKER_ENABLED"
     BASE_EMAIL = "BASE_EMAIL"
     REDIS_URI = "REDIS_URI"
     TEST_REDIS_URI = "TEST_REDIS_URI"
@@ -45,6 +46,10 @@ class CONFIG_ENVS:
     SAME_ORIGIN_VALUE = "same-origin"
     CACHE_CONTROL = "Cache-Control"
     NO_STORE_VALUE = "no-store"
+    NO_CACHE_VALUE = "no-cache"
+    SERVICE_WORKER_CSP = (
+        "default-src 'none'; connect-src 'self'; frame-ancestors 'none'"
+    )
     CONTACT_US_URL = "CONTACT_US_URL"
     VITE_DEV_SERVER = "VITE_DEV_SERVER"
     VITE_URL = "VITE_URL"
