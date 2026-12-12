@@ -125,12 +125,9 @@ def splash_page() -> WerkzeugResponse | str:
     email_change_status = request.args.get(EMAIL_CHANGE_STATUS_QUERY_PARAM, "")
     # Only exactly one `next` key with exactly one value counts, matching the client
     # `size === 1 && get("next") !== null` gate; format-only, never checks liveness.
-    invite_target = (
-        parse_invite_next(request.args.get("next"))
-        if len(request.args) == 1 and len(request.args.getlist("next")) == 1
-        else None
-    )
-    share_next = len(request.args) == 1 and is_share_add_next(request.args.get("next"))
+    single_next = len(request.args) == 1 and len(request.args.getlist("next")) == 1
+    invite_target = parse_invite_next(request.args.get("next")) if single_next else None
+    share_next = single_next and is_share_add_next(request.args.get("next"))
     if current_user.is_authenticated:
         safe_add_log(f"User={current_user} already logged in")
         if invite_target and current_user.email_validated:

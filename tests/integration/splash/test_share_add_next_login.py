@@ -33,7 +33,9 @@ pytestmark = pytest.mark.splash
 WAITING_LINE = UI_TEST_STRINGS.SHARE_TARGET_LOGIN_WAITING
 
 
-def _password_login(client: FlaskClient, next_value: str | None) -> Response:
+def _password_login(
+    client: FlaskClient, next_value: str | list[str] | None
+) -> Response:
     with client.application.test_request_context():
         splash_url = url_for(ROUTES.SPLASH.SPLASH_PAGE)
         login_kwargs = {} if next_value is None else {"next": next_value}
@@ -78,6 +80,36 @@ def test_password_login_near_miss_next_falls_back_to_home(
     THEN the fail-closed allowlist falls back to /home
     """
     response = _password_login(client, bad_next)
+
+    assert response.status_code == 200
+    with app.test_request_context():
+        assert response.json["redirectUrl"] == url_for(ROUTES.UTUBS.HOME)
+
+
+@pytest.mark.parametrize(
+    "repeated_next",
+    [
+        [SHARE_ADD_PATH, SHARE_ADD_PATH],
+        [SHARE_ADD_PATH, "/elsewhere"],
+        ["/elsewhere", SHARE_ADD_PATH],
+        ["/invite/sometoken", "/invite/sometoken"],
+        ["/invite/sometoken", "/elsewhere"],
+        ["/home?UTubID=1", "/home?UTubID=1"],
+        ["/home?UTubID=1", "/elsewhere"],
+    ],
+)
+def test_password_login_repeated_next_falls_back_to_home(
+    app: Flask,
+    client: FlaskClient,
+    every_user_makes_a_unique_utub,
+    repeated_next: list[str],
+) -> None:
+    """
+    GIVEN a login carrying a repeated next for the share, invite or UTub target
+    WHEN the login succeeds
+    THEN the ambiguous next is rejected and the redirect is /home
+    """
+    response = _password_login(client, repeated_next)
 
     assert response.status_code == 200
     with app.test_request_context():
@@ -210,3 +242,12 @@ def test_authenticated_splash_next_share_add_redirects_to_share_add(
 
     near_miss = client.get(splash_url, query_string={"next": "/share/add/"})
     assert near_miss.headers["Location"] == home_url
+
+    for repeated in (
+        [SHARE_ADD_PATH, SHARE_ADD_PATH],
+        [SHARE_ADD_PATH, "/elsewhere"],
+        ["/elsewhere", SHARE_ADD_PATH],
+    ):
+        duplicate = client.get(splash_url, query_string={"next": repeated})
+        assert duplicate.status_code == 302
+        assert duplicate.headers["Location"] == home_url
