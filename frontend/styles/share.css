@@ -253,7 +253,7 @@
 
 .share-field-error {
     margin: 0;
-    color: var(--removeIconColor);
+    color: var(--dangerText);
     font-size: var(--fs-sm);
 }
 
