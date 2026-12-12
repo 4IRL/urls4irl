@@ -109,6 +109,11 @@
        running text this bright yellow is illegible on the near-white light-mode
        surfaces, so the light override below darkens it to an accessible amber. */
     --cautionText: rgba(253, 231, 76, 1.0);
+    /* Danger/error TEXT (e.g. the share page field errors). --removeIconColor is
+       a fill/icon red (3.5:1 on the dark surfaces), too dim for small text, so
+       this is a lighter red (~5.6:1 on --cardBackgroundColor); the light override
+       below swaps it for a darker red that reads on white. */
+    --dangerText: rgba(255, 107, 122, 1.0);
 
     --cardURLTextColor: rgba(140, 155, 157, 1.0);
     --selectedUrlBorder: rgba(13, 255, 0, 1.0);
@@ -227,6 +232,8 @@
     /* Caution/amber text darkened for legibility on white — dark amber ~6.4:1,
        in place of the dark-theme bright yellow which washes out on light. */
     --light-cautionText: #7a5900;
+    /* Danger/error text on white (~5.6:1), in place of the dark-theme light red. */
+    --light-dangerText: #c82333;
     --light-cardURLTextColor: #5c6b6d;
     /* Deck item names (UTubs/members/tags) use --grayBadgeSelection for their
        text; the dark-theme #aaa is far too dim on white (~2.3:1). Darken to a
@@ -281,6 +288,7 @@
     --UTubDescriptionColor: var(--light-UTubDescriptionColor);
     --linkColor: var(--light-linkColor);
     --cautionText: var(--light-cautionText);
+    --dangerText: var(--light-dangerText);
     --cardURLTextColor: var(--light-cardURLTextColor);
     --grayBadgeSelection: var(--light-grayBadgeSelection);
     --memberRoleIconColor: var(--light-memberRoleIconColor);
@@ -323,6 +331,7 @@
         --UTubDescriptionColor: var(--light-UTubDescriptionColor);
         --linkColor: var(--light-linkColor);
         --cautionText: var(--light-cautionText);
+        --dangerText: var(--light-dangerText);
         --cardURLTextColor: var(--light-cardURLTextColor);
         --grayBadgeSelection: var(--light-grayBadgeSelection);
         --memberRoleIconColor: var(--light-memberRoleIconColor);
