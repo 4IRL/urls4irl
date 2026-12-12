@@ -121,7 +121,12 @@ def login_user_to_u4i(username: str, password: str) -> FlaskResponse:
     safe_add_log(f"Logging User.id={user.id} in")
 
     # next query param takes user to the page they wanted to originally before being logged in
-    next_page = verify_and_provide_next_page(request.args.to_dict())
+    # A repeated `next` is ambiguous (to_dict() would collapse it), so fail closed.
+    next_page = (
+        verify_and_provide_next_page(request.args.to_dict())
+        if len(request.args.getlist("next")) <= 1
+        else ""
+    )
     redirect_url = next_page if next_page else url_for(ROUTES.UTUBS.HOME)
 
     record_event(EventName.LOGIN_SUCCESS, dimensions={"method": "password"})

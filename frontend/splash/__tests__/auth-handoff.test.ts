@@ -40,7 +40,13 @@ describe("getForwardableNextQuery", () => {
     });
   });
 
-  it.each(["", "?next=a&b=c", "?b=c"])("returns null for %j", (search) => {
+  it.each([
+    "",
+    "?next=a&b=c",
+    "?b=c",
+    "?next=/share/add&next=/share/add",
+    "?next=/a&next=/b",
+  ])("returns null for %j", (search) => {
     expect(getForwardableNextQuery(search)).toBeNull();
   });
 });
@@ -88,18 +94,21 @@ describe("applyNextToOAuthLinks", () => {
     ]);
   });
 
-  it.each(["", "?next=a&b=c", "?b=c"])(
-    "leaves hrefs alone for %j",
-    (search) => {
-      setSearch(search);
-      applyNextToOAuthLinks();
-      for (const id of ANCHOR_IDS) {
-        expect(document.getElementById(id)!.getAttribute("href")).toMatch(
-          /^\/oauth\/(google|github)$/,
-        );
-      }
-    },
-  );
+  it.each([
+    "",
+    "?next=a&b=c",
+    "?b=c",
+    "?next=/share/add&next=/share/add",
+    "?next=/a&next=/b",
+  ])("leaves hrefs alone for %j", (search) => {
+    setSearch(search);
+    applyNextToOAuthLinks();
+    for (const id of ANCHOR_IDS) {
+      expect(document.getElementById(id)!.getAttribute("href")).toMatch(
+        /^\/oauth\/(google|github)$/,
+      );
+    }
+  });
 
   it("keeps an unrelated query param on the anchor", () => {
     document
