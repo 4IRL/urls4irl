@@ -59,9 +59,9 @@ def stub_third_party_requests(
     """Answer the page's CDN scripts from `vendor_dir` and neutralize the analytics beacon and web font.
 
     Does nothing for a test that requests `UNLOAD_BEACON_TEST_FIXTURE` (see its comment).
-    Stubbing applies where `frontend/public/vendor` exists (CI and host runs); local container
-    runs do not mount it and keep using the real CDN. A script is only stubbed when its vendor
-    file exists.
+    Stubbing applies where `frontend/public/vendor` is populated: CI runs `setup-vendor.sh`, and
+    every local stack start fetches the files and mounts them into web. A script is only stubbed
+    when its vendor file exists.
     """
     if UNLOAD_BEACON_TEST_FIXTURE in test_fixture_names:
         return
