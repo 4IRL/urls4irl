@@ -22,7 +22,8 @@ nav {
     #mainNavbar {
         box-sizing: content-box;
         height: 3rem;
-        padding-top: env(safe-area-inset-top);
+        /* !important: Bootstrap's .py-0 on the navbar sets padding-top: 0 !important. */
+        padding-top: env(safe-area-inset-top) !important;
     }
 }
 
@@ -779,4 +780,23 @@ a {
 .ptr-indicator.ptr-ready,
 .ptr-indicator.ptr-refreshing {
     border-color: var(--deckHeaderGreen);
+}
+
+/* Home-screen app: the navbar is inset by the safe area (see top of file), so the
+   dropdown and indicator anchored at the navbar's bottom edge move down with it.
+   Kept last so these win over the same-specificity base rules above. */
+@media (display-mode: standalone) {
+    .home#NavbarNavDropdown {
+        top: calc(3rem + env(safe-area-inset-top));
+    }
+
+    .ptr-indicator {
+        top: calc(3rem + env(safe-area-inset-top));
+    }
+}
+
+@media (display-mode: standalone) and (min-width: 992px) {
+    .home#NavbarNavDropdown {
+        top: calc(3.4rem + env(safe-area-inset-top));
+    }
 }

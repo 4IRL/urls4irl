@@ -5,10 +5,7 @@ vi.mock("../debug.js", () => ({ debug: () => vi.fn() }));
 
 const reload = vi.fn();
 
-// initPullToRefresh registers document listeners it never removes; track them
-// so each test starts with only its own handlers attached.
-let registeredListeners: Array<[string, EventListenerOrEventListenerObject]> =
-  [];
+let teardown: () => void = () => {};
 
 function setStandalone(value: boolean | undefined): void {
   Object.defineProperty(navigator, "standalone", {
@@ -21,12 +18,13 @@ function touch(
   type: string,
   {
     clientY,
+    clientX = 0,
     target = document.body,
     fingers = 1,
-  }: { clientY: number; target?: Element; fingers?: number },
+  }: { clientY: number; clientX?: number; target?: Element; fingers?: number },
 ): Event {
   const event = new Event(type, { bubbles: true, cancelable: true });
-  const touches = Array.from({ length: fingers }, () => ({ clientY }));
+  const touches = Array.from({ length: fingers }, () => ({ clientY, clientX }));
   Object.defineProperty(event, "touches", { value: touches });
   target.dispatchEvent(event);
   return event;
@@ -64,24 +62,11 @@ describe("initPullToRefresh", () => {
     document.body.innerHTML = "<main><input id='field'></main>";
     reload.mockReset();
     vi.stubGlobal("location", { ...window.location, reload });
-    registeredListeners = [];
-    const realAddEventListener = document.addEventListener.bind(document);
-    vi.spyOn(document, "addEventListener").mockImplementation(
-      (
-        type: string,
-        listener: EventListenerOrEventListenerObject,
-        options?: boolean | AddEventListenerOptions,
-      ) => {
-        registeredListeners.push([type, listener]);
-        realAddEventListener(type, listener, options);
-      },
-    );
+    teardown = () => {};
   });
 
   afterEach(() => {
-    for (const [type, listener] of registeredListeners) {
-      document.removeEventListener(type, listener);
-    }
+    teardown();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     Reflect.deleteProperty(navigator, "standalone");
@@ -91,7 +76,7 @@ describe("initPullToRefresh", () => {
   it("does nothing outside iOS standalone", () => {
     setStandalone(undefined);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     pull(400);
 
     expect(document.querySelector(".ptr-indicator")).toBeNull();
@@ -101,7 +86,7 @@ describe("initPullToRefresh", () => {
   it("reloads when pulled past the threshold from the top", () => {
     setStandalone(true);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     pull(400);
 
     expect(reload).toHaveBeenCalledTimes(1);
@@ -110,7 +95,7 @@ describe("initPullToRefresh", () => {
   it("does not reload on a short pull and resets the indicator", () => {
     setStandalone(true);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     pull(40);
 
     expect(reload).not.toHaveBeenCalled();
@@ -120,7 +105,7 @@ describe("initPullToRefresh", () => {
   it("ignores a pull that starts on a form field", () => {
     setStandalone(true);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     pull(400, document.getElementById("field") as Element);
 
     expect(reload).not.toHaveBeenCalled();
@@ -129,7 +114,7 @@ describe("initPullToRefresh", () => {
   it("ignores an upward drag", () => {
     setStandalone(true);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     touch("touchstart", { clientY: 300 });
     touch("touchmove", { clientY: 100 });
     touch("touchend", { clientY: 100 });
@@ -143,7 +128,7 @@ describe("initPullToRefresh", () => {
       scrollTop: 120,
     } as Element);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     pull(400);
 
     expect(reload).not.toHaveBeenCalled();
@@ -154,7 +139,7 @@ describe("initPullToRefresh", () => {
     document.body.innerHTML =
       "<div class='modal show'><div id='modalBody'></div></div>";
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     pull(400, document.getElementById("modalBody") as Element);
 
     expect(reload).not.toHaveBeenCalled();
@@ -164,7 +149,7 @@ describe("initPullToRefresh", () => {
     setStandalone(true);
     const inner = makeScrollableAncestor(50);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     pull(400, inner);
 
     expect(reload).not.toHaveBeenCalled();
@@ -174,7 +159,7 @@ describe("initPullToRefresh", () => {
     setStandalone(true);
     const inner = makeScrollableAncestor(0);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     pull(400, inner);
 
     expect(reload).toHaveBeenCalledTimes(1);
@@ -183,7 +168,7 @@ describe("initPullToRefresh", () => {
   it("ignores a gesture that starts with more than one finger", () => {
     setStandalone(true);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     touch("touchstart", { clientY: 0, fingers: 2 });
     touch("touchmove", { clientY: 400 });
     touch("touchend", { clientY: 400 });
@@ -195,7 +180,7 @@ describe("initPullToRefresh", () => {
   it("resets on touchcancel so the following touchend does not reload", () => {
     setStandalone(true);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     touch("touchstart", { clientY: 0 });
     touch("touchmove", { clientY: 400 });
     touch("touchcancel", { clientY: 400 });
@@ -209,7 +194,7 @@ describe("initPullToRefresh", () => {
   it("reloads only once when a second pull follows a triggered reload", () => {
     setStandalone(true);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     pull(400);
     pull(400);
 
@@ -219,7 +204,7 @@ describe("initPullToRefresh", () => {
   it("prevents default on a tracked touchmove only", () => {
     setStandalone(true);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     const untracked = touch("touchmove", { clientY: 200 });
     touch("touchstart", { clientY: 0 });
     const tracked = touch("touchmove", { clientY: 200 });
@@ -231,7 +216,7 @@ describe("initPullToRefresh", () => {
   it("marks a small pull as pulling but not ready", () => {
     setStandalone(true);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     touch("touchstart", { clientY: 0 });
     touch("touchmove", { clientY: 40 });
 
@@ -244,7 +229,7 @@ describe("initPullToRefresh", () => {
   it("marks a large pull ready and clamps the pull distance", () => {
     setStandalone(true);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     touch("touchstart", { clientY: 0 });
     touch("touchmove", { clientY: 400 });
 
@@ -257,7 +242,7 @@ describe("initPullToRefresh", () => {
   it("shows the refreshing state after releasing a large pull", () => {
     setStandalone(true);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     pull(400);
 
     expect(getIndicator().classList.contains("ptr-refreshing")).toBe(true);
@@ -266,16 +251,95 @@ describe("initPullToRefresh", () => {
   it("does not reload just under the threshold", () => {
     setStandalone(true);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     pull(127);
 
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("ignores a pull that starts inside a touch-action none drag surface", () => {
+    setStandalone(true);
+    document.body.innerHTML =
+      "<div id='sheet' style='touch-action: none'><span id='handle'></span></div>";
+    const realGetComputedStyle = window.getComputedStyle.bind(window);
+    vi.spyOn(window, "getComputedStyle").mockImplementation(
+      (element: Element) =>
+        element.id === "sheet"
+          ? ({
+              overflowY: "visible",
+              touchAction: "none",
+            } as CSSStyleDeclaration)
+          : realGetComputedStyle(element),
+    );
+
+    teardown = initPullToRefresh();
+    pull(400, document.getElementById("handle") as Element);
+
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("pulls from an element without a touch-action none ancestor", () => {
+    setStandalone(true);
+    document.body.innerHTML = "<div id='plain'><span id='leaf'></span></div>";
+
+    teardown = initPullToRefresh();
+    pull(400, document.getElementById("leaf") as Element);
+
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels the pull when a second finger lands mid-pull", () => {
+    setStandalone(true);
+
+    teardown = initPullToRefresh();
+    touch("touchstart", { clientY: 0 });
+    touch("touchmove", { clientY: 100 });
+    touch("touchstart", { clientY: 100, fingers: 2 });
+    touch("touchmove", { clientY: 400 });
+    touch("touchend", { clientY: 400 });
+
+    expect(reload).not.toHaveBeenCalled();
+    expect(getIndicator().classList.contains("ptr-pulling")).toBe(false);
+  });
+
+  it("cancels the pull when a touchmove reports multiple touches", () => {
+    setStandalone(true);
+
+    teardown = initPullToRefresh();
+    touch("touchstart", { clientY: 0 });
+    touch("touchmove", { clientY: 400, fingers: 2 });
+    touch("touchend", { clientY: 400 });
+
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("cancels a horizontal-dominant diagonal drag", () => {
+    setStandalone(true);
+
+    teardown = initPullToRefresh();
+    touch("touchstart", { clientY: 0, clientX: 0 });
+    touch("touchmove", { clientY: 150, clientX: 200 });
+    touch("touchend", { clientY: 150, clientX: 200 });
+
+    expect(reload).not.toHaveBeenCalled();
+    expect(getIndicator().classList.contains("ptr-pulling")).toBe(false);
+  });
+
+  it("removes the indicator and listeners on teardown", () => {
+    setStandalone(true);
+
+    teardown = initPullToRefresh();
+    teardown();
+    pull(400);
+
+    expect(document.querySelector(".ptr-indicator")).toBeNull();
     expect(reload).not.toHaveBeenCalled();
   });
 
   it("reloads exactly at the threshold", () => {
     setStandalone(true);
 
-    initPullToRefresh();
+    teardown = initPullToRefresh();
     pull(128);
 
     expect(reload).toHaveBeenCalledTimes(1);

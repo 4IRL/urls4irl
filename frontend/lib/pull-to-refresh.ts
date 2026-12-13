@@ -38,10 +38,19 @@ function hasScrolledAncestor(start: Element | null): boolean {
   return false;
 }
 
+/** A touch-action: none ancestor is a drag surface (sheet handle, drawer) that owns its gesture. */
+function hasDragSurfaceAncestor(start: Element | null): boolean {
+  for (let element = start; element !== null; element = element.parentElement) {
+    if (getComputedStyle(element).touchAction === "none") return true;
+  }
+  return false;
+}
+
 function canStartPull(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if ((document.scrollingElement?.scrollTop ?? 0) > 0) return false;
   if (target.closest(IGNORED_TARGET_SELECTOR) !== null) return false;
+  if (hasDragSurfaceAncestor(target)) return false;
   return !hasScrolledAncestor(target);
 }
 
@@ -56,12 +65,16 @@ function createIndicator(): HTMLElement {
 /**
  * Pull-to-refresh for the iOS home-screen web app, which has no address bar or
  * reload control and ignores Safari's own pull gesture. Reloads the page when
- * the user drags down from the top. No-op outside iOS standalone.
+ * the user drags down from the top. No-op outside iOS standalone. Returns a
+ * teardown that removes the listeners and the indicator.
  */
-export function initPullToRefresh(): void {
-  if (!isIosStandalone()) return;
+export function initPullToRefresh(): () => void {
+  if (!isIosStandalone()) return () => {};
 
   const indicator = createIndicator();
+  const controller = new AbortController();
+  const { signal } = controller;
+  let startX = 0;
   let startY = 0;
   let tracking = false;
   let pullDistance = 0;
@@ -77,21 +90,32 @@ export function initPullToRefresh(): void {
   document.addEventListener(
     "touchstart",
     (event: TouchEvent) => {
-      if (refreshing || event.touches.length !== 1) return;
+      if (refreshing) return;
+      if (event.touches.length > 1) {
+        reset();
+        return;
+      }
+      if (event.touches.length !== 1) return;
       if (!canStartPull(event.target)) return;
+      startX = event.touches[0].clientX;
       startY = event.touches[0].clientY;
       tracking = true;
       pullDistance = 0;
     },
-    { passive: true },
+    { passive: true, signal },
   );
 
   document.addEventListener(
     "touchmove",
     (event: TouchEvent) => {
       if (!tracking) return;
+      if (event.touches.length !== 1) {
+        reset();
+        return;
+      }
       const fingerTravel = event.touches[0].clientY - startY;
-      if (fingerTravel <= 0) {
+      const horizontalTravel = event.touches[0].clientX - startX;
+      if (fingerTravel <= 0 || Math.abs(horizontalTravel) > fingerTravel) {
         reset();
         return;
       }
@@ -104,7 +128,7 @@ export function initPullToRefresh(): void {
       );
       if (event.cancelable) event.preventDefault();
     },
-    { passive: false },
+    { passive: false, signal },
   );
 
   document.addEventListener(
@@ -121,8 +145,13 @@ export function initPullToRefresh(): void {
       log("pull to refresh: reloading");
       window.location.reload();
     },
-    { passive: true },
+    { passive: true, signal },
   );
 
-  document.addEventListener("touchcancel", reset, { passive: true });
+  document.addEventListener("touchcancel", reset, { passive: true, signal });
+
+  return () => {
+    controller.abort();
+    indicator.remove();
+  };
 }
