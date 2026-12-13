@@ -21,6 +21,7 @@ from tests.functional.third_party_stubs import (
 
 pytestmark = pytest.mark.unit
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
 JQUERY_URL, BOOTSTRAP_URL = CDN_SCRIPT_URLS_TO_VENDOR_FILES
 JQUERY_FILE_NAME = CDN_SCRIPT_URLS_TO_VENDOR_FILES[JQUERY_URL]
 BUNDLES_TEMPLATE = (
@@ -179,6 +180,38 @@ def test_nothing_is_intercepted_for_a_test_that_reads_the_unload_beacon(tmp_path
     context = _stub(tmp_path, test_fixture_names=("page", UNLOAD_BEACON_TEST_FIXTURE))
 
     assert context.routes == {}
+
+
+@pytest.mark.skipif(
+    not (REPO_ROOT / "Makefile").is_file()
+    or not (REPO_ROOT / "frontend" / "setup-vendor.sh").is_file(),
+    reason="the Makefile and frontend scripts are not in the web container; runs host-side and in CI",
+)
+def test_vendor_filename_lists_agree():
+    """
+    GIVEN the three places that list the vendored files
+        (Makefile `VENDOR_FILES`, `setup-vendor.sh` downloads, the stubs' CDN map)
+    WHEN their basenames are compared
+    THEN they are the same set, so a version bump cannot miss one
+    """
+    makefile_line = re.search(
+        r"^VENDOR_FILES\s*:?=\s*(.+)$",
+        (REPO_ROOT / "Makefile").read_text(),
+        flags=re.MULTILINE,
+    )
+    assert makefile_line is not None
+    makefile_names = {Path(entry).name for entry in makefile_line.group(1).split()}
+    script_names = set(
+        re.findall(
+            r'^download\s+"[^"]+"\s+"([^"]+)"',
+            (REPO_ROOT / "frontend" / "setup-vendor.sh").read_text(),
+            flags=re.MULTILINE,
+        )
+    )
+
+    assert makefile_names
+    assert makefile_names == script_names
+    assert makefile_names == set(CDN_SCRIPT_URLS_TO_VENDOR_FILES.values())
 
 
 def test_every_metrics_ui_test_module_requests_the_unload_beacon_fixture():
