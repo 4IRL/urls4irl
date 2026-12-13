@@ -754,13 +754,13 @@ _test-artifacts-dir:
 	@mkdir -p tmp/test-artifacts
 	@test -w tmp/test-artifacts || { echo "tmp/test-artifacts is not writable (root-owned from an older Docker auto-create?): sudo chown -R $$(id -u):$$(id -g) tmp" >&2; exit 1; }
 
+VENDOR_FILES := frontend/public/vendor/jquery-3.7.1.min.js frontend/public/vendor/bootstrap.bundle.min.js
 # Runs beside _test-artifacts-dir: pre-creates web's read-only vendor bind source host-owned and fetches the files once,
 # so the UI tests serve jQuery/Bootstrap from them instead of the CDN (a CDN DNS failure failed whole UI runs). A failed
 # download only warns: the stubs then skip those files and the page loads the live CDN, as it did before this mount.
-VENDOR_FILES := frontend/public/vendor/jquery-3.7.1.min.js frontend/public/vendor/bootstrap.bundle.min.js
 _vendor-dir:
 	@mkdir -p frontend/public/vendor
-	@for vendor_file in $(VENDOR_FILES); do [ -f "$$vendor_file" ] || missing=1; done; \
+	@missing=; for vendor_file in $(VENDOR_FILES); do [ -f "$$vendor_file" ] || missing=1; done; \
 	if [ -n "$$missing" ]; then bash frontend/setup-vendor.sh || echo "⚠ vendor download failed: UI tests will load jQuery/Bootstrap from the live CDN" >&2; fi
 
 # Runs before every stack start: probes Docker + host sockets and (re)writes $(PORTS_ENV) with this spoke's web/vite host
