@@ -83,6 +83,9 @@ services:
       # UI failure artifacts (tests/functional/failure_artifacts.py); make pre-creates the source host-owned, since
       # Docker would create a missing one as root.
       - ./tmp/test-artifacts:/code/u4i/tmp/test-artifacts
+      # jQuery/Bootstrap the UI tests serve in place of the CDN (tests/functional/third_party_stubs.py), so a CDN DNS
+      # failure cannot fail the suite; make fetches them and pre-creates the source host-owned.
+      - ./frontend/public/vendor:/code/u4i/frontend/public/vendor:ro
       - app_logs:/app/volume
     networks:
       default: {}

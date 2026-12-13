@@ -972,6 +972,29 @@ def test_stack_start_targets_precreate_the_test_artifacts_dir(
     assert mkdir_index < first_compose_index
 
 
+@pytest.mark.parametrize(
+    "make_target", ["up", "up-built", "start-built", "tunnel", "_ui-up"]
+)
+def test_stack_start_targets_precreate_the_vendor_dir(
+    make_target: str,
+) -> None:
+    """Docker would create the read-only vendor mount source as root and nothing would be fetched; make pre-creates it first."""
+    lines = _successful_dry_run(make_target).splitlines()
+    mkdir_index = next(
+        (
+            index
+            for index, line in enumerate(lines)
+            if line.strip() == "mkdir -p frontend/public/vendor"
+        ),
+        None,
+    )
+    assert mkdir_index is not None, lines
+    first_compose_index = next(
+        index for index, line in enumerate(lines) if "docker compose" in line
+    )
+    assert mkdir_index < first_compose_index
+
+
 def test_down_leaves_the_hub_alone() -> None:
     assert _hub_lines(_successful_dry_run("down")) == []
 
