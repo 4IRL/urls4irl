@@ -15,6 +15,7 @@ import { initCookieBanner } from "./lib/cookie-banner.js";
 import { initMetricsClient } from "./lib/metrics-client.js";
 import { initTooltips } from "./lib/tooltips.js";
 import { registerServiceWorker } from "./lib/register-sw.js";
+import { initPullToRefresh } from "./lib/pull-to-refresh.js";
 
 import { initBtnsForms } from "./home/btns-forms.js";
 import { initVisibilityHandlers } from "./home/visibility.js";
@@ -144,3 +145,4 @@ $(document).ready(() => {
 initWindowEvents();
 
 registerServiceWorker();
+initPullToRefresh();

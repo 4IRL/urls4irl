@@ -15,6 +15,17 @@ nav {
     flex-shrink: 0;
 }
 
+/* Home-screen app: the page runs under the status bar / Dynamic Island (viewport-fit=cover),
+   and iOS fades whatever sits in that strip. Inset the navbar by the safe area so its
+   controls stay below the fade. Browser tabs report a 0 inset, so they are unchanged. */
+@media (display-mode: standalone) {
+    nav {
+        box-sizing: content-box;
+        height: 3rem;
+        padding-top: env(safe-area-inset-top);
+    }
+}
+
 main {
     flex: 1;
     overflow: hidden;
@@ -738,4 +749,34 @@ a {
   #CookieBanner {
     transition: none;
   }
+}
+
+/* Pull-to-refresh indicator (iOS standalone only; created by initPullToRefresh).
+   The dot slides down from under the navbar by --ptr-pull and turns green once
+   the pull is long enough to release. */
+.ptr-indicator {
+    --ptr-pull: 0px;
+    position: fixed;
+    top: 3rem;
+    left: 50%;
+    z-index: 1100;
+    width: 2rem;
+    height: 2rem;
+    margin-left: -1rem;
+    border-radius: 50%;
+    background-color: var(--navbarBackground);
+    border: 2px solid rgba(255, 255, 255, 0.6);
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(calc(var(--ptr-pull) - 2.5rem));
+}
+
+.ptr-indicator.ptr-pulling,
+.ptr-indicator.ptr-refreshing {
+    opacity: 1;
+}
+
+.ptr-indicator.ptr-ready,
+.ptr-indicator.ptr-refreshing {
+    border-color: var(--deckHeaderGreen);
 }
