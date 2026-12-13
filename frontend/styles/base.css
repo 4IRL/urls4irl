@@ -19,7 +19,7 @@ nav {
    and iOS fades whatever sits in that strip. Inset the navbar by the safe area so its
    controls stay below the fade. Browser tabs report a 0 inset, so they are unchanged. */
 @media (display-mode: standalone) {
-    nav {
+    #mainNavbar {
         box-sizing: content-box;
         height: 3rem;
         padding-top: env(safe-area-inset-top);
