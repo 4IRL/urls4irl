@@ -34,6 +34,10 @@ vi.mock("../lib/register-sw.js", () => ({
   registerServiceWorker: track("registerServiceWorker"),
 }));
 
+vi.mock("../lib/pull-to-refresh.js", () => ({
+  initPullToRefresh: track("initPullToRefresh"),
+}));
+
 vi.mock("../lib/initial-state.js", () => ({
   loadInitialUtubState: track("loadInitialUtubState"),
   loadInitialPreferencesState: track("loadInitialPreferencesState"),
@@ -198,6 +202,15 @@ describe("main.ts init order", () => {
     expect(visibilityIndex).toBeGreaterThanOrEqual(0);
     expect(callOrder.indexOf("initUTubRefreshOnFocus")).toBe(
       visibilityIndex + 1,
+    );
+  });
+
+  it("runs initPullToRefresh after registerServiceWorker", () => {
+    const pullIndex = callOrder.indexOf("initPullToRefresh");
+
+    expect(pullIndex).toBeGreaterThanOrEqual(0);
+    expect(pullIndex).toBeGreaterThan(
+      callOrder.indexOf("registerServiceWorker"),
     );
   });
 
