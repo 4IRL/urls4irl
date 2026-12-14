@@ -328,6 +328,12 @@ def test_web_mounts_test_artifacts_dir() -> None:
     assert "./tmp/test-artifacts:/code/u4i/tmp/test-artifacts" in web_volumes
 
 
+def test_web_mounts_vendor_dir_read_only() -> None:
+    """The UI tests serve the CDN scripts from these files; without the mount they depend on CDN DNS."""
+    web_volumes = _load_services(LOCAL_COMPOSE_FILE)["web"]["volumes"]
+    assert "./frontend/public/vendor:/code/u4i/frontend/public/vendor:ro" in web_volumes
+
+
 def test_web_passes_artifact_knobs() -> None:
     """The artifact knobs are tracked defaults, overridable from `.env` or the shell.
 
