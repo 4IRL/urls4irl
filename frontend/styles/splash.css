@@ -34,6 +34,13 @@ form {
     font-family: var(--font-display);
 }
 
+/* Home-screen app: the navbar is taller by --standaloneTopInset (see base.css). */
+@media (display-mode: standalone) {
+    .splash-page-main {
+        min-height: calc(100dvh - 3rem - var(--standaloneTopInset) - 1.75rem);
+    }
+}
+
 #splashHero {
     display: flex;
     flex-direction: column;

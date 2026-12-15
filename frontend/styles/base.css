@@ -16,14 +16,32 @@ nav {
 }
 
 /* Home-screen app: the page runs under the status bar / Dynamic Island (viewport-fit=cover),
-   and iOS fades whatever sits in that strip. Inset the navbar by the safe area so its
-   controls stay below the fade. Browser tabs report a 0 inset, so they are unchanged. */
+   and iOS appears to blur a band at the top of the screen that reaches past the safe area (the
+   top third of the navbar controls looked blurry on a device). Pad the navbar by the safe area
+   plus --standaloneTopBlurClearance so its controls sit below it. The 1.5rem clearance is an
+   untested estimate: tune it against a real device. Browser tabs report a 0 inset, so they are
+   unchanged. */
 @media (display-mode: standalone) {
+    :root {
+        /* Only devices with a top safe-area inset (iOS notch / Dynamic Island) get the clearance:
+           a 0 inset times 1000 stays 0, any real inset saturates min() at 1.5rem. */
+        --standaloneTopBlurClearance: min(1.5rem, calc(env(safe-area-inset-top) * 1000));
+        --standaloneTopInset: calc(env(safe-area-inset-top) + var(--standaloneTopBlurClearance));
+    }
+
     #mainNavbar {
+        /* iOS 26+ draws an edge blur over the top of a home-screen app unless a full-width,
+           opaque fixed/sticky element is pinned there (WebKit then fills it solid instead).
+           The navbar is that element. Field reports only, unverified on a device. */
+        position: sticky;
+        top: 0;
+        /* Below modals (1055) but above page overlays: the navbar's backdrop (1040) and
+           dropdown (1050) are stacked inside this context. */
+        z-index: 1050;
         box-sizing: content-box;
         height: 3rem;
         /* !important: Bootstrap's .py-0 on the navbar sets padding-top: 0 !important. */
-        padding-top: env(safe-area-inset-top) !important;
+        padding-top: var(--standaloneTopInset) !important;
     }
 }
 
@@ -752,34 +770,61 @@ a {
   }
 }
 
-/* Pull-to-refresh indicator (iOS standalone only; created by initPullToRefresh).
-   The dot slides down from under the navbar by --ptr-pull and turns green once
-   the pull is long enough to release. */
-.ptr-indicator {
-    --ptr-pull: 0px;
-    position: fixed;
-    top: 3rem;
-    left: 50%;
-    z-index: 1100;
-    width: 2rem;
-    height: 2rem;
-    margin-left: -1rem;
-    border-radius: 50%;
-    background-color: var(--navbarBackground);
-    border: 2px solid rgba(255, 255, 255, 0.6);
-    pointer-events: none;
-    opacity: 0;
-    transform: translateY(calc(var(--ptr-pull) - 2.5rem));
+/* Pull-to-refresh (iOS standalone only; see initPullToRefresh). The whole page
+   (body) is dragged down by --ptr-pull, set on <html>, which reveals a spinner
+   pinned to the top of the screen behind it. The spinner turns green once the
+   pull is long enough to release and spins while the page reloads. */
+body.ptr-dragging {
+    transform: translateY(var(--ptr-pull, 0px));
 }
 
-.ptr-indicator.ptr-pulling,
+body.ptr-settling {
+    transition: transform 0.2s ease-out;
+}
+
+.ptr-indicator {
+    position: fixed;
+    /* Centered in the gap revealed by the pull (half of --ptr-pull). It fades in with
+       --ptr-progress so it is not drawn over the dragged page while the gap is short. */
+    top: calc(var(--ptr-pull, 0px) / 2 - 0.875rem);
+    left: 50%;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-left: -0.875rem;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 3px solid rgba(255, 255, 255, 0.25);
+    border-top-color: rgba(255, 255, 255, 0.9);
+    pointer-events: none;
+    opacity: 0;
+    transform: rotate(var(--ptr-angle, 0deg));
+}
+
+.ptr-indicator.ptr-pulling {
+    opacity: var(--ptr-progress, 0);
+}
+
 .ptr-indicator.ptr-refreshing {
     opacity: 1;
 }
 
-.ptr-indicator.ptr-ready,
+.ptr-indicator.ptr-ready {
+    border-top-color: var(--deckHeaderGreen);
+}
+
 .ptr-indicator.ptr-refreshing {
-    border-color: var(--deckHeaderGreen);
+    border-top-color: var(--deckHeaderGreen);
+    animation: ptr-spin 0.8s linear infinite;
+}
+
+@keyframes ptr-spin {
+    from {
+        transform: rotate(0deg);
+    }
+
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 /* Home-screen app: the navbar is inset by the safe area (see top of file), so the
@@ -787,16 +832,12 @@ a {
    Kept last so these win over the same-specificity base rules above. */
 @media (display-mode: standalone) {
     .home#NavbarNavDropdown {
-        top: calc(3rem + env(safe-area-inset-top));
-    }
-
-    .ptr-indicator {
-        top: calc(3rem + env(safe-area-inset-top));
+        top: calc(3rem + var(--standaloneTopInset));
     }
 }
 
 @media (display-mode: standalone) and (min-width: 992px) {
     .home#NavbarNavDropdown {
-        top: calc(3.4rem + env(safe-area-inset-top));
+        top: calc(3.4rem + var(--standaloneTopInset));
     }
 }

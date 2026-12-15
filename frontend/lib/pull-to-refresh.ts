@@ -8,12 +8,23 @@ const log = debug("pwa");
 const PULL_RESISTANCE = 0.5;
 const REFRESH_THRESHOLD_PX = 64;
 const MAX_PULL_PX = 110;
+// While the reload runs the page is held this far down, tall enough that the
+// spinner (below the safe area) fits entirely in the revealed gap.
+const HOLD_PULL_PX = 96;
+const SPIN_DEGREES_PER_PX = 4;
+// The page eases back for this long after a short pull; keep in sync with the
+// body.ptr-settling transition in base.css.
+const SETTLE_MS = 200;
 
 const INDICATOR_CLASS = "ptr-indicator";
 const INDICATOR_PULLING_CLASS = "ptr-pulling";
 const INDICATOR_READY_CLASS = "ptr-ready";
 const INDICATOR_REFRESHING_CLASS = "ptr-refreshing";
+const BODY_DRAGGING_CLASS = "ptr-dragging";
+const BODY_SETTLING_CLASS = "ptr-settling";
 const PULL_DISTANCE_PROPERTY = "--ptr-pull";
+const PULL_ANGLE_PROPERTY = "--ptr-angle";
+const PULL_PROGRESS_PROPERTY = "--ptr-progress";
 
 const IGNORED_TARGET_SELECTOR =
   "input, textarea, select, [contenteditable='true'], .modal.show";
@@ -54,19 +65,37 @@ function canStartPull(target: EventTarget | null): boolean {
   return !hasScrolledAncestor(target);
 }
 
+// The indicator lives on <html>, outside the body that is dragged down, so it
+// stays pinned to the top of the screen and is revealed as the page moves.
 function createIndicator(): HTMLElement {
   const indicator = document.createElement("div");
   indicator.className = INDICATOR_CLASS;
   indicator.setAttribute("aria-hidden", "true");
-  document.body.appendChild(indicator);
+  document.documentElement.appendChild(indicator);
   return indicator;
+}
+
+function setPullDistance(distance: number): void {
+  const root = document.documentElement;
+  root.style.setProperty(PULL_DISTANCE_PROPERTY, `${distance}px`);
+  root.style.setProperty(
+    PULL_ANGLE_PROPERTY,
+    `${distance * SPIN_DEGREES_PER_PX}deg`,
+  );
+  // Unitless 0..1 so the spinner fades in as the gap opens, instead of
+  // overlapping the dragged navbar while the gap is still short.
+  root.style.setProperty(
+    PULL_PROGRESS_PROPERTY,
+    `${Math.min(distance / REFRESH_THRESHOLD_PX, 1)}`,
+  );
 }
 
 /**
  * Pull-to-refresh for the iOS home-screen web app, which has no address bar or
- * reload control and ignores Safari's own pull gesture. Reloads the page when
- * the user drags down from the top. No-op outside iOS standalone. Returns a
- * teardown that removes the listeners and the indicator.
+ * reload control and ignores Safari's own pull gesture. Drags the whole page
+ * down with the finger and reloads when released past the threshold. No-op
+ * outside iOS standalone. Returns a teardown that removes the listeners, the
+ * indicator and any drag state.
  */
 export function initPullToRefresh(): () => void {
   if (!isIosStandalone()) return () => {};
@@ -79,12 +108,26 @@ export function initPullToRefresh(): () => void {
   let tracking = false;
   let pullDistance = 0;
   let refreshing = false;
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function clearDragState(): void {
+    clearTimeout(settleTimer);
+    document.body.classList.remove(BODY_DRAGGING_CLASS, BODY_SETTLING_CLASS);
+    setPullDistance(0);
+  }
 
   function reset(): void {
+    // A touchcancel during the reload must not undo the held state.
+    if (refreshing) return;
     tracking = false;
     pullDistance = 0;
+    // Nothing was dragged (a tap or a swipe), so there is no visual to undo.
+    if (!document.body.classList.contains(BODY_DRAGGING_CLASS)) return;
     indicator.classList.remove(INDICATOR_READY_CLASS, INDICATOR_PULLING_CLASS);
-    indicator.style.setProperty(PULL_DISTANCE_PROPERTY, "0px");
+    document.body.classList.add(BODY_SETTLING_CLASS);
+    setPullDistance(0);
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(clearDragState, SETTLE_MS);
   }
 
   document.addEventListener(
@@ -120,7 +163,10 @@ export function initPullToRefresh(): () => void {
         return;
       }
       pullDistance = Math.min(fingerTravel * PULL_RESISTANCE, MAX_PULL_PX);
-      indicator.style.setProperty(PULL_DISTANCE_PROPERTY, `${pullDistance}px`);
+      clearTimeout(settleTimer);
+      document.body.classList.remove(BODY_SETTLING_CLASS);
+      document.body.classList.add(BODY_DRAGGING_CLASS);
+      setPullDistance(pullDistance);
       indicator.classList.add(INDICATOR_PULLING_CLASS);
       indicator.classList.toggle(
         INDICATOR_READY_CLASS,
@@ -141,6 +187,8 @@ export function initPullToRefresh(): () => void {
       }
       refreshing = true;
       tracking = false;
+      document.body.classList.add(BODY_SETTLING_CLASS);
+      setPullDistance(HOLD_PULL_PX);
       indicator.classList.add(INDICATOR_REFRESHING_CLASS);
       log("pull to refresh: reloading");
       window.location.reload();
@@ -153,5 +201,6 @@ export function initPullToRefresh(): () => void {
   return () => {
     controller.abort();
     indicator.remove();
+    clearDragState();
   };
 }
