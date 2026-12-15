@@ -129,7 +129,7 @@ def _psi(host_pressure: dict[str, object], resource: str) -> str:
     return f"{value:.2f}%" if isinstance(value, (int, float)) else UNKNOWN_COUNT
 
 
-def _host_line(host_pressure: object) -> str | None:
+def _host_line(host_pressure: object, captured_at: object) -> str | None:
     """One line on the host's pressure at capture time; None when it wasn't recorded."""
     if not isinstance(host_pressure, dict):
         return None
@@ -141,9 +141,10 @@ def _host_line(host_pressure: object) -> str | None:
         f" / MemAvailable {available if isinstance(available, int) else UNKNOWN_COUNT} MB"
     )
     if host_pressure.get("host_stall") is True:
+        when = captured_at if isinstance(captured_at, str) else "<captured_at>"
         return (
             f"  host: MEMORY STALL ({detail}) — likely host load, not this test;"
-            " confirm with ~/code/.claude/scripts/host-pressure.sh <captured_at>"
+            f" confirm with ~/code/.claude/scripts/host-pressure.sh {when}"
         )
     return f"  host: {detail}"
 
@@ -175,7 +176,7 @@ def _render_failure(*, run_path: Path, failure: dict[str, object]) -> list[str]:
         lines.append(f"  files: <none found under {test_path}>")
     lines.extend(f"  {path}" for path in artifact_paths)
     record = _read_json_object(test_path / FAILURE_FILE) or {}
-    host_line = _host_line(record.get("host_pressure"))
+    host_line = _host_line(record.get("host_pressure"), record.get("captured_at"))
     if host_line:
         lines.append(host_line)
     capture_errors = record.get("capture_errors")

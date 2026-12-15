@@ -18,8 +18,8 @@ On a failing UI test, `capture_failure` writes into
 - `failure.json`: the record indexing all of the above, plus `host_pressure`:
   the host's PSI (memory/cpu/io `some` avg10/avg60, memory `full` avg10) and
   MemAvailable, read first so avg10 still covers the 10 s before the failure.
-  `host_stall` is true when memory `some` avg10 is at least
-  `HOST_STALL_MEM_PSI` (hostq's admission threshold): the host was thrashing,
+  `host_stall` is true when memory `some` avg10 is above
+  `HOST_STALL_MEM_PSI` (hostq holds new jobs above it): the host was thrashing,
   so the timeout is likely host load, not the test (urls4irl #1087).
 
 Sensitivity: `console.json` / `network.json` exclude headers and bodies, but
@@ -287,7 +287,7 @@ def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _parse_psi(text: str) -> dict[str, float | None]:
+def _parse_psi(*, text: str) -> dict[str, float | None]:
     """`some` avg10/avg60 and `full` avg10 from one /proc/pressure/<resource> file."""
     parsed: dict[str, float | None] = {
         "some_avg10": None,
@@ -305,7 +305,7 @@ def _parse_psi(text: str) -> dict[str, float | None]:
     return parsed
 
 
-def _mem_available_mb(text: str) -> int | None:
+def _mem_available_mb(*, text: str) -> int | None:
     for line in text.splitlines():
         if line.startswith("MemAvailable:"):
             fields = line.split()
@@ -323,16 +323,16 @@ def read_host_pressure(*, proc_root: Path) -> dict[str, object]:
         except OSError:
             pressure[resource] = None
             continue
-        pressure[resource] = _parse_psi(text)
+        pressure[resource] = _parse_psi(text=text)
     try:
         meminfo = (proc_root / "meminfo").read_text(encoding="utf-8")
     except OSError:
         meminfo = ""
-    pressure["mem_available_mb"] = _mem_available_mb(meminfo)
+    pressure["mem_available_mb"] = _mem_available_mb(text=meminfo)
     memory = pressure["memory"]
     mem_avg10 = memory.get("some_avg10") if isinstance(memory, dict) else None
     pressure["host_stall"] = (
-        None if mem_avg10 is None else mem_avg10 >= HOST_STALL_MEM_PSI
+        None if mem_avg10 is None else mem_avg10 > HOST_STALL_MEM_PSI
     )
     return pressure
 

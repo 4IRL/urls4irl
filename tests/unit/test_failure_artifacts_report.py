@@ -24,7 +24,11 @@ from scripts.failure_artifacts_report import (
     render_report,
 )
 from tests.functional import failure_artifacts
-from tests.functional.failure_artifacts import sanitize_nodeid, write_run_index
+from tests.functional.failure_artifacts import (
+    read_host_pressure,
+    sanitize_nodeid,
+    write_run_index,
+)
 from tests.unit.stdlib_only_utils import assert_module_is_stdlib_only
 
 pytestmark = pytest.mark.unit
@@ -115,7 +119,7 @@ def test_host_stall_is_flagged_with_its_numbers(tmp_path: Path) -> None:
     assert (
         "  host: MEMORY STALL (memory PSI avg10 15.75% / cpu 65.53% / io ?"
         " / MemAvailable 1280 MB) — likely host load, not this test;"
-        " confirm with ~/code/.claude/scripts/host-pressure.sh <captured_at>"
+        " confirm with ~/code/.claude/scripts/host-pressure.sh 2026-10-01T12:00:00+00:00"
     ) in lines
 
 
@@ -133,6 +137,62 @@ def test_calm_host_prints_plain_numbers(tmp_path: Path) -> None:
     assert (
         "  host: memory PSI avg10 0.50% / cpu 65.53% / io ? / MemAvailable 1280 MB"
     ) in lines
+    assert not any("MEMORY STALL" in line for line in lines)
+
+
+def test_report_host_line_matches_what_the_writer_records(tmp_path: Path) -> None:
+    """
+    GIVEN host_pressure produced by read_host_pressure on a fake /proc
+    WHEN the report renders
+    THEN the stall line carries the writer's PSI and MemAvailable values
+    """
+    proc = tmp_path / "proc"
+    (proc / "pressure").mkdir(parents=True)
+    (proc / "pressure" / "memory").write_text(
+        "some avg10=15.75 avg60=3.00 avg300=1.00 total=5\n", encoding="utf-8"
+    )
+    (proc / "pressure" / "cpu").write_text(
+        "some avg10=1.50 avg60=2.00 avg300=1.00 total=1\n", encoding="utf-8"
+    )
+    (proc / "pressure" / "io").write_text(
+        "some avg10=2.00 avg60=2.00 avg300=1.00 total=1\n", encoding="utf-8"
+    )
+    (proc / "meminfo").write_text("MemAvailable:    1310720 kB\n", encoding="utf-8")
+    root = tmp_path / "artifacts"
+    _write_failure(
+        root=root,
+        run_id=RUN_ID,
+        nodeid=CALL_NODEID,
+        host_pressure=read_host_pressure(proc_root=proc),
+    )
+    write_run_index(root=root, run_id=RUN_ID)
+
+    lines = render_report(root=root, run_id=None).splitlines()
+
+    host_lines = [line for line in lines if line.startswith("  host:")]
+    assert len(host_lines) == 1
+    assert host_lines[0].startswith("  host: MEMORY STALL (memory PSI avg10 15.75%")
+    assert "MemAvailable 1280 MB" in host_lines[0]
+
+
+def test_all_unknown_host_pressure_prints_question_marks(tmp_path: Path) -> None:
+    _write_failure(
+        root=tmp_path,
+        run_id=RUN_ID,
+        nodeid=CALL_NODEID,
+        host_pressure={
+            "memory": None,
+            "cpu": None,
+            "io": None,
+            "mem_available_mb": None,
+            "host_stall": None,
+        },
+    )
+    write_run_index(root=tmp_path, run_id=RUN_ID)
+
+    lines = render_report(root=tmp_path, run_id=None).splitlines()
+
+    assert "  host: memory PSI avg10 ? / cpu ? / io ? / MemAvailable ? MB" in lines
     assert not any("MEMORY STALL" in line for line in lines)
 
 

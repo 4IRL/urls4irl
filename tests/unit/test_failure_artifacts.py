@@ -585,13 +585,53 @@ def test_read_host_pressure_flags_a_memory_stall(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("some_avg10", "stalled"),
-    [(HOST_STALL_MEM_PSI, True), (HOST_STALL_MEM_PSI - 0.01, False), (0.0, False)],
+    [(HOST_STALL_MEM_PSI + 0.01, True), (HOST_STALL_MEM_PSI, False), (0.0, False)],
 )
 def test_read_host_pressure_stall_threshold(
     tmp_path: Path, some_avg10: float, stalled: bool
 ) -> None:
     proc = seed_proc(root=tmp_path, memory=memory_psi(some_avg10))
     assert read_host_pressure(proc_root=proc)["host_stall"] is stalled
+
+
+@pytest.mark.parametrize(
+    "meminfo",
+    [None, "MemTotal: 1 kB\n", "MemAvailable: abc kB\n"],
+    ids=["missing", "no-memavailable", "non-numeric"],
+)
+def test_read_host_pressure_partial_meminfo(
+    tmp_path: Path, meminfo: str | None
+) -> None:
+    proc = seed_proc(root=tmp_path, memory=memory_psi(15.75))
+    if meminfo is None:
+        (proc / "meminfo").unlink()
+    else:
+        (proc / "meminfo").write_text(meminfo, encoding="utf-8")
+
+    pressure = read_host_pressure(proc_root=proc)
+
+    assert pressure["mem_available_mb"] is None
+    assert pressure["host_stall"] is True
+
+
+def test_capture_failure_survives_a_raising_host_pressure_read(tmp_path: Path) -> None:
+    proc = seed_proc(root=tmp_path / "proc", memory=memory_psi(15.75))
+    (proc / "pressure" / "memory").write_bytes(b"\xff\xfe")
+    fake = FakeContext([FakePage(url="http://web/home", title="Home")])
+
+    record = capture(
+        fake=fake,
+        recorder=attached_recorder(fake),
+        dest=tmp_path / "run" / "slug",
+        proc_root=proc,
+    )
+
+    errors = cast(list[str], record["capture_errors"])
+    assert record["host_pressure"] is None
+    assert len(errors) == 1
+    assert errors[0].startswith("host_pressure")
+    assert (tmp_path / "run" / "slug" / "page-0.png").exists()
+    assert (tmp_path / "run" / "slug" / "console.json").exists()
 
 
 def test_read_host_pressure_unreadable_sources_are_none(tmp_path: Path) -> None:
