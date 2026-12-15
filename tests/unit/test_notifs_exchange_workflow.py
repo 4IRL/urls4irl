@@ -800,15 +800,13 @@ def test_every_route_and_heartbeat_destination_is_declared():
         assert set(entry["destinations"]) <= declared
 
 
-def test_exchange_step_keeps_the_notification_url_feed():
+def test_exchange_step_has_no_notification_url_feed():
     """
     GIVEN the exchange step
     WHEN its env is read
-    THEN the NOTIFICATION_URL feed stays until the post-apply check (removed by the follow-up PR).
+    THEN the NOTIFICATION_URL feed is gone, since urls4irl_ops is hub-held.
     """
-    assert _by_id("notifs")["env"] == {
-        "NOTIFICATION_URL": "${{ secrets.NOTIFICATION_URL_INF }}"
-    }
+    assert "NOTIFICATION_URL" not in _by_id("notifs").get("env", {})
 
 
 def test_manifest_heartbeats_match_the_pinged_checks():

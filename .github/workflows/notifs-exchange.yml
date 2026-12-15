@@ -145,9 +145,6 @@ jobs:
           access_client_id: ${{ secrets.NOTIFS_ACCESS_CLIENT_ID }}
           access_client_secret: ${{ secrets.NOTIFS_ACCESS_CLIENT_SECRET }}
           manifest: release/.notifs/manifest.json
-        env:
-          # Kept until the post-apply check (master Step 7); the follow-up PR removes it.
-          NOTIFICATION_URL: ${{ secrets.NOTIFICATION_URL_INF }}
 
       # No status function: GitHub wraps this `if:` in an implicit success(), which holds only because
       # the exchange step's continue-on-error keeps the job status successful after the action fails.
