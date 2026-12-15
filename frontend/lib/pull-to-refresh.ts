@@ -8,20 +8,22 @@ const log = debug("pwa");
 const PULL_RESISTANCE = 0.5;
 const REFRESH_THRESHOLD_PX = 64;
 const MAX_PULL_PX = 110;
+// While the reload runs the page is held this far down, tall enough that the
+// spinner (below the safe area) fits entirely in the revealed gap.
+const HOLD_PULL_PX = 96;
+const SPIN_DEGREES_PER_PX = 4;
+// The page eases back for this long after a short pull; keep in sync with the
+// body.ptr-settling transition in base.css.
+const SETTLE_MS = 200;
 
 const INDICATOR_CLASS = "ptr-indicator";
 const INDICATOR_PULLING_CLASS = "ptr-pulling";
 const INDICATOR_READY_CLASS = "ptr-ready";
 const INDICATOR_REFRESHING_CLASS = "ptr-refreshing";
-const PULL_DISTANCE_PROPERTY = "--ptr-pull";
-const PULL_ANGLE_PROPERTY = "--ptr-angle";
-const SPIN_DEGREES_PER_PX = 4;
-
-// The page eases back for this long after a short pull; keep in sync with the
-// body.ptr-settling transition in base.css.
-const SETTLE_MS = 200;
 const BODY_DRAGGING_CLASS = "ptr-dragging";
 const BODY_SETTLING_CLASS = "ptr-settling";
+const PULL_DISTANCE_PROPERTY = "--ptr-pull";
+const PULL_ANGLE_PROPERTY = "--ptr-angle";
 
 const IGNORED_TARGET_SELECTOR =
   "input, textarea, select, [contenteditable='true'], .modal.show";
@@ -108,8 +110,12 @@ export function initPullToRefresh(): () => void {
   }
 
   function reset(): void {
+    // A touchcancel during the reload must not undo the held state.
+    if (refreshing) return;
     tracking = false;
     pullDistance = 0;
+    // Nothing was dragged (a tap or a swipe), so there is no visual to undo.
+    if (!document.body.classList.contains(BODY_DRAGGING_CLASS)) return;
     indicator.classList.remove(INDICATOR_READY_CLASS, INDICATOR_PULLING_CLASS);
     document.body.classList.add(BODY_SETTLING_CLASS);
     setPullDistance(0);
@@ -175,7 +181,7 @@ export function initPullToRefresh(): () => void {
       refreshing = true;
       tracking = false;
       document.body.classList.add(BODY_SETTLING_CLASS);
-      setPullDistance(REFRESH_THRESHOLD_PX);
+      setPullDistance(HOLD_PULL_PX);
       indicator.classList.add(INDICATOR_REFRESHING_CLASS);
       log("pull to refresh: reloading");
       window.location.reload();

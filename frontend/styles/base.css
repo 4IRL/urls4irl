@@ -23,7 +23,9 @@ nav {
    unchanged. */
 @media (display-mode: standalone) {
     :root {
-        --standaloneTopBlurClearance: 1.5rem;
+        /* Only devices with a top safe-area inset (iOS notch / Dynamic Island) get the clearance:
+           a 0 inset times 1000 stays 0, any real inset saturates min() at 1.5rem. */
+        --standaloneTopBlurClearance: min(1.5rem, calc(env(safe-area-inset-top) * 1000));
         --standaloneTopInset: calc(env(safe-area-inset-top) + var(--standaloneTopBlurClearance));
     }
 
@@ -774,7 +776,8 @@ body.ptr-settling {
 
 .ptr-indicator {
     position: fixed;
-    top: calc(env(safe-area-inset-top) + 0.75rem);
+    /* Centered in the gap revealed by the pull (half of --ptr-pull), never above the safe area. */
+    top: max(env(safe-area-inset-top), calc(var(--ptr-pull, 0px) / 2 - 0.875rem));
     left: 50%;
     width: 1.75rem;
     height: 1.75rem;
@@ -803,6 +806,10 @@ body.ptr-settling {
 }
 
 @keyframes ptr-spin {
+    from {
+        transform: rotate(0deg);
+    }
+
     to {
         transform: rotate(360deg);
     }

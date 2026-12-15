@@ -250,8 +250,72 @@ describe("initPullToRefresh", () => {
     teardown = initPullToRefresh();
     pull(400);
 
-    expect(getPullProperty()).toBe("64px");
+    expect(getPullProperty()).toBe("96px");
     expect(document.body.classList.contains("ptr-dragging")).toBe(true);
+  });
+
+  it("keeps the held state when touchcancel arrives during the reload", () => {
+    setStandalone(true);
+
+    teardown = initPullToRefresh();
+    pull(400);
+    touch("touchcancel", { clientY: 400 });
+
+    expect(getPullProperty()).toBe("96px");
+    expect(document.body.classList.contains("ptr-dragging")).toBe(true);
+    expect(getIndicator().classList.contains("ptr-refreshing")).toBe(true);
+  });
+
+  it("leaves the body untouched when a tap resets without a drag", () => {
+    setStandalone(true);
+
+    teardown = initPullToRefresh();
+    touch("touchstart", { clientY: 0 });
+    touch("touchcancel", { clientY: 0 });
+
+    expect(document.body.classList.contains("ptr-settling")).toBe(false);
+    expect(document.body.classList.contains("ptr-dragging")).toBe(false);
+  });
+
+  it("sets the spin angle from the pull and clears it on teardown", () => {
+    setStandalone(true);
+
+    teardown = initPullToRefresh();
+    touch("touchstart", { clientY: 0 });
+    touch("touchmove", { clientY: 40 });
+    const angle = () =>
+      document.documentElement.style.getPropertyValue("--ptr-angle");
+
+    expect(angle()).toBe("80deg");
+    teardown();
+    expect(angle()).toBe("0deg");
+  });
+
+  it("mounts the indicator on the root element and removes it on teardown", () => {
+    setStandalone(true);
+
+    teardown = initPullToRefresh();
+
+    expect(getIndicator().parentElement === document.documentElement).toBe(
+      true,
+    );
+    teardown();
+    expect(document.querySelector(".ptr-indicator")).toBeNull();
+  });
+
+  it("cancels the settle timer when a new pull starts", () => {
+    vi.useFakeTimers();
+    setStandalone(true);
+
+    teardown = initPullToRefresh();
+    pull(40);
+    touch("touchstart", { clientY: 0 });
+    touch("touchmove", { clientY: 40 });
+    vi.advanceTimersByTime(200);
+
+    expect(document.body.classList.contains("ptr-dragging")).toBe(true);
+    expect(document.body.classList.contains("ptr-settling")).toBe(false);
+    vi.useRealTimers();
   });
 
   it("eases the page back after a short pull, then clears the drag state", () => {
