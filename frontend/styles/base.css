@@ -16,10 +16,11 @@ nav {
 }
 
 /* Home-screen app: the page runs under the status bar / Dynamic Island (viewport-fit=cover),
-   and iOS blurs a band at the top of the screen that reaches past the safe area (measured on
-   a device: it ate the top third of the navbar controls). Pad the navbar by the safe area plus
-   --standaloneTopBlurClearance so its controls sit below the blur. Browser tabs report a 0
-   inset, so they are unchanged. */
+   and iOS appears to blur a band at the top of the screen that reaches past the safe area (the
+   top third of the navbar controls looked blurry on a device). Pad the navbar by the safe area
+   plus --standaloneTopBlurClearance so its controls sit below it. The 1.5rem clearance is an
+   untested estimate: tune it against a real device. Browser tabs report a 0 inset, so they are
+   unchanged. */
 @media (display-mode: standalone) {
     :root {
         --standaloneTopBlurClearance: 1.5rem;
