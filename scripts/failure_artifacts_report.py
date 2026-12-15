@@ -4,7 +4,8 @@ Run by `make test-artifacts [run=<id>]` on the host, with no stack: it reads the
 artifact tree the UI page fixtures write on failure
 (`tmp/test-artifacts/<run_id>/<test>/...`, see
 `tests/functional/failure_artifacts.py`) and prints, per failing test, its
-nodeid, phase, first error line, console/page/network counts and the absolute
+nodeid, phase, first error line, console/page/network counts, the host's
+pressure at capture time (flagged when memory was stalling) and the absolute
 paths of every artifact file.
 
 With no `--run`, the run comes from `<root>/latest.json`. Exit codes: 0 on a
@@ -122,6 +123,32 @@ def _artifact_paths(*, test_path: Path) -> list[Path]:
     return [path for path in paths if path.is_file()]
 
 
+def _psi(host_pressure: dict[str, object], resource: str) -> str:
+    stats = host_pressure.get(resource)
+    value = stats.get("some_avg10") if isinstance(stats, dict) else None
+    return f"{value:.2f}%" if isinstance(value, (int, float)) else UNKNOWN_COUNT
+
+
+def _host_line(host_pressure: object, captured_at: object) -> str | None:
+    """One line on the host's pressure at capture time; None when it wasn't recorded."""
+    if not isinstance(host_pressure, dict):
+        return None
+    available = host_pressure.get("mem_available_mb")
+    detail = (
+        f"memory PSI avg10 {_psi(host_pressure, 'memory')}"
+        f" / cpu {_psi(host_pressure, 'cpu')}"
+        f" / io {_psi(host_pressure, 'io')}"
+        f" / MemAvailable {available if isinstance(available, int) else UNKNOWN_COUNT} MB"
+    )
+    if host_pressure.get("host_stall") is True:
+        when = captured_at if isinstance(captured_at, str) else "<captured_at>"
+        return (
+            f"  host: MEMORY STALL ({detail}) — likely host load, not this test;"
+            f" confirm with ~/code/.claude/scripts/host-pressure.sh {when}"
+        )
+    return f"  host: {detail}"
+
+
 def _render_failure(*, run_path: Path, failure: dict[str, object]) -> list[str]:
     slug = str(failure.get("dir") or "")
     lines = [str(failure.get("nodeid") or slug or "<unknown test>")]
@@ -149,6 +176,9 @@ def _render_failure(*, run_path: Path, failure: dict[str, object]) -> list[str]:
         lines.append(f"  files: <none found under {test_path}>")
     lines.extend(f"  {path}" for path in artifact_paths)
     record = _read_json_object(test_path / FAILURE_FILE) or {}
+    host_line = _host_line(record.get("host_pressure"), record.get("captured_at"))
+    if host_line:
+        lines.append(host_line)
     capture_errors = record.get("capture_errors")
     if isinstance(capture_errors, list) and capture_errors:
         lines.append("  capture errors:")
