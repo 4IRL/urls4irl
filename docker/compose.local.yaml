@@ -243,7 +243,7 @@ services:
   # `--url http://web:5000` points at Flask's INTERNAL container port (the `web`
   # service listens on 5000 inside the compose network), not a host-published port.
   cloudflared:
-    image: cloudflare/cloudflared:2026.6.1
+    image: cloudflare/cloudflared:2026.12.0
     profiles: ["tunnel"]
     command: tunnel --no-autoupdate --url http://web:5000
     depends_on:
