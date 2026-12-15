@@ -30,6 +30,12 @@ nav {
     }
 
     #mainNavbar {
+        /* iOS 26+ draws an edge blur over the top of a home-screen app unless a full-width,
+           opaque fixed/sticky element is pinned there (WebKit then fills it solid instead).
+           The navbar is that element. Field reports only, unverified on a device. */
+        position: sticky;
+        top: 0;
+        z-index: 1020;
         box-sizing: content-box;
         height: 3rem;
         /* !important: Bootstrap's .py-0 on the navbar sets padding-top: 0 !important. */
