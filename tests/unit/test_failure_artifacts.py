@@ -13,6 +13,7 @@ from playwright.sync_api import BrowserContext
 from tests.functional.failure_artifacts import (
     BUFFER_LIMIT,
     FAILED_REQUEST_LIMIT,
+    HOST_STALL_MEM_PSI,
     NODEID_MAX_LENGTH,
     PAGE_ERROR_LIMIT,
     ArtifactSettings,
@@ -21,6 +22,7 @@ from tests.functional.failure_artifacts import (
     discard_trace,
     load_settings,
     prune_runs,
+    read_host_pressure,
     run_dir,
     sanitize_nodeid,
     write_failure_record,
@@ -162,7 +164,12 @@ def attached_recorder(fake: FakeContext) -> ContextRecorder:
 
 
 def capture(
-    *, fake: FakeContext, recorder: ContextRecorder, dest: Path, trace: bool = True
+    *,
+    fake: FakeContext,
+    recorder: ContextRecorder,
+    dest: Path,
+    trace: bool = True,
+    proc_root: Path | None = None,
 ) -> dict[str, object]:
     failure_path = capture_failure(
         context=as_context(fake),
@@ -174,6 +181,8 @@ def capture(
         worker="gw0",
         run_id="abcd1234",
         trace=trace,
+        # Hermetic by default: an absent proc root, never the real host's pressure.
+        proc_root=proc_root or dest.parent / "no-proc",
     )
     assert failure_path == dest / "failure.json"
     return json.loads(failure_path.read_text())
@@ -520,8 +529,116 @@ def test_capture_failure_writes_all_artifacts(tmp_path: Path) -> None:
         "console": "console.json",
         "network": "network.json",
         "counts": {"console_errors": 1, "page_errors": 1, "failed_requests": 1},
+        "host_pressure": UNREADABLE_PRESSURE,
         "capture_errors": [],
     }
+
+
+# --- host pressure ----------------------------------------------------------
+
+UNREADABLE_PRESSURE = {
+    "memory": None,
+    "cpu": None,
+    "io": None,
+    "mem_available_mb": None,
+    "host_stall": None,
+}
+CALM_CPU = "some avg10=1.50 avg60=2.00 avg300=1.00 total=1\n"
+
+
+def seed_proc(*, root: Path, memory: str, cpu: str = CALM_CPU) -> Path:
+    """A fake /proc: pressure/{memory,cpu,io} and meminfo (MemAvailable 1.25 GB)."""
+    (root / "pressure").mkdir(parents=True, exist_ok=True)
+    (root / "pressure" / "memory").write_text(memory, encoding="utf-8")
+    (root / "pressure" / "cpu").write_text(cpu, encoding="utf-8")
+    (root / "pressure" / "io").write_text(
+        "some avg10=19.02 avg60=4.00 avg300=1.00 total=9\n"
+        "full avg10=11.00 avg60=3.00 avg300=1.00 total=8\n",
+        encoding="utf-8",
+    )
+    (root / "meminfo").write_text(
+        "MemTotal:       15728640 kB\nMemAvailable:    1310720 kB\n", encoding="utf-8"
+    )
+    return root
+
+
+def memory_psi(some_avg10: float) -> str:
+    return (
+        f"some avg10={some_avg10:.2f} avg60=3.00 avg300=1.00 total=5\n"
+        "full avg10=12.50 avg60=2.00 avg300=1.00 total=4\n"
+    )
+
+
+def test_read_host_pressure_flags_a_memory_stall(tmp_path: Path) -> None:
+    proc = seed_proc(root=tmp_path, memory=memory_psi(15.75))
+
+    pressure = read_host_pressure(proc_root=proc)
+
+    assert pressure == {
+        "memory": {"some_avg10": 15.75, "some_avg60": 3.0, "full_avg10": 12.5},
+        "cpu": {"some_avg10": 1.5, "some_avg60": 2.0, "full_avg10": None},
+        "io": {"some_avg10": 19.02, "some_avg60": 4.0, "full_avg10": 11.0},
+        "mem_available_mb": 1280,
+        "host_stall": True,
+    }
+
+
+@pytest.mark.parametrize(
+    ("some_avg10", "stalled"),
+    [(HOST_STALL_MEM_PSI, True), (HOST_STALL_MEM_PSI - 0.01, False), (0.0, False)],
+)
+def test_read_host_pressure_stall_threshold(
+    tmp_path: Path, some_avg10: float, stalled: bool
+) -> None:
+    proc = seed_proc(root=tmp_path, memory=memory_psi(some_avg10))
+    assert read_host_pressure(proc_root=proc)["host_stall"] is stalled
+
+
+def test_read_host_pressure_unreadable_sources_are_none(tmp_path: Path) -> None:
+    assert read_host_pressure(proc_root=tmp_path / "absent") == UNREADABLE_PRESSURE
+
+
+def test_read_host_pressure_malformed_memory_file_is_unknown_not_calm(
+    tmp_path: Path,
+) -> None:
+    proc = seed_proc(root=tmp_path, memory="garbage\nsome avg10=oops\n")
+
+    pressure = read_host_pressure(proc_root=proc)
+
+    assert pressure["memory"] == {
+        "some_avg10": None,
+        "some_avg60": None,
+        "full_avg10": None,
+    }
+    assert pressure["host_stall"] is None
+
+
+class ProcRewritingPage(FakePage):
+    """Calms the fake host's memory PSI while its screenshot is taken."""
+
+    def __init__(self, *, proc: Path) -> None:
+        super().__init__(url="http://web/home", title="Home")
+        self.proc = proc
+
+    def screenshot(self, *, path: Path, full_page: bool) -> bytes:
+        (self.proc / "pressure" / "memory").write_text(memory_psi(0.0))
+        return super().screenshot(path=path, full_page=full_page)
+
+
+def test_capture_failure_reads_host_pressure_before_the_pages(tmp_path: Path) -> None:
+    proc = seed_proc(root=tmp_path / "proc", memory=memory_psi(15.75))
+    fake = FakeContext([ProcRewritingPage(proc=proc)])
+
+    record = capture(
+        fake=fake,
+        recorder=attached_recorder(fake),
+        dest=tmp_path / "run" / "slug",
+        proc_root=proc,
+    )
+
+    host_pressure = cast(dict[str, object], record["host_pressure"])
+    assert host_pressure["host_stall"] is True
+    assert record["capture_errors"] == []
 
 
 def test_capture_failure_continues_past_screenshot_error(tmp_path: Path) -> None:
@@ -642,20 +759,25 @@ def test_discard_trace_swallows_errors() -> None:
 
 
 def seed_failure(
-    *, root: Path, run_id: str, nodeid: str, trace: str | None = "trace.zip"
+    *,
+    root: Path,
+    run_id: str,
+    nodeid: str,
+    trace: str | None = "trace.zip",
+    host_pressure: object = None,
 ) -> Path:
     dest = artifact_test_dir(root=root, run_id=run_id, nodeid=nodeid)
     dest.mkdir(parents=True)
-    write_failure_record(
-        dest=dest,
-        record={
-            "nodeid": nodeid,
-            "phase": "call",
-            "error_summary": f"failed {nodeid}",
-            "counts": {"console_errors": 0, "page_errors": 0, "failed_requests": 0},
-            "trace": trace,
-        },
-    )
+    record: dict[str, object] = {
+        "nodeid": nodeid,
+        "phase": "call",
+        "error_summary": f"failed {nodeid}",
+        "counts": {"console_errors": 0, "page_errors": 0, "failed_requests": 0},
+        "trace": trace,
+    }
+    if host_pressure is not None:
+        record["host_pressure"] = host_pressure
+    write_failure_record(dest=dest, record=record)
     return dest
 
 
@@ -691,6 +813,7 @@ def test_write_run_index_lists_failures_sorted(tmp_path: Path) -> None:
         "error_summary": f"failed {first}",
         "counts": {"console_errors": 0, "page_errors": 0, "failed_requests": 0},
         "trace": True,
+        "host_stall": None,
     }
     assert index["failures"][1]["nodeid"] == second
     assert index["failures"][1]["trace"] is False
@@ -702,6 +825,34 @@ def test_write_run_index_lists_failures_sorted(tmp_path: Path) -> None:
         "failure_count": 2,
         "created": index["created"],
     }
+
+
+def test_write_run_index_carries_the_host_stall_flag(tmp_path: Path) -> None:
+    stalled = "tests/functional/a_ui/test_a.py::test_a"
+    calm = "tests/functional/b_ui/test_b.py::test_b"
+    odd = "tests/functional/c_ui/test_c.py::test_c"
+    seed_failure(
+        root=tmp_path,
+        run_id="abcd1234",
+        nodeid=stalled,
+        host_pressure={"host_stall": True},
+    )
+    seed_failure(
+        root=tmp_path,
+        run_id="abcd1234",
+        nodeid=calm,
+        host_pressure={"host_stall": False},
+    )
+    seed_failure(root=tmp_path, run_id="abcd1234", nodeid=odd, host_pressure=["x"])
+
+    index_path = write_run_index(root=tmp_path, run_id="abcd1234")
+
+    assert index_path is not None
+    index = json.loads(index_path.read_text())
+    flags = [
+        (failure["nodeid"], failure["host_stall"]) for failure in index["failures"]
+    ]
+    assert flags == [(stalled, True), (calm, False), (odd, None)]
 
 
 def test_write_run_index_skips_unreadable_and_non_dict_records(

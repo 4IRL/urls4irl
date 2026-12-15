@@ -45,6 +45,7 @@ def _write_failure(
     page_count: int = 1,
     trace: bool = True,
     capture_errors: list[str] | None = None,
+    host_pressure: object = None,
 ) -> Path:
     """One test dir shaped like `capture_failure`'s output."""
     test_path = root / run_id / sanitize_nodeid(nodeid=nodeid)
@@ -78,10 +79,75 @@ def _write_failure(
         "console": "console.json",
         "network": "network.json",
         "counts": {"console_errors": 2, "page_errors": 1, "failed_requests": 3},
+        "host_pressure": host_pressure,
         "capture_errors": capture_errors or [],
     }
     (test_path / "failure.json").write_text(json.dumps(record), encoding="utf-8")
     return test_path
+
+
+def _pressure(*, memory_avg10: float, host_stall: bool) -> dict[str, object]:
+    return {
+        "memory": {"some_avg10": memory_avg10, "some_avg60": 3.0, "full_avg10": 12.5},
+        "cpu": {"some_avg10": 65.53, "some_avg60": 40.0, "full_avg10": None},
+        "io": None,
+        "mem_available_mb": 1280,
+        "host_stall": host_stall,
+    }
+
+
+def test_host_stall_is_flagged_with_its_numbers(tmp_path: Path) -> None:
+    """
+    GIVEN a failure captured while host memory was stalling
+    WHEN the report renders
+    THEN it names the stall, its PSI and MemAvailable, and points at host-pressure.sh
+    """
+    _write_failure(
+        root=tmp_path,
+        run_id=RUN_ID,
+        nodeid=CALL_NODEID,
+        host_pressure=_pressure(memory_avg10=15.75, host_stall=True),
+    )
+    write_run_index(root=tmp_path, run_id=RUN_ID)
+
+    lines = render_report(root=tmp_path, run_id=None).splitlines()
+
+    assert (
+        "  host: MEMORY STALL (memory PSI avg10 15.75% / cpu 65.53% / io ?"
+        " / MemAvailable 1280 MB) — likely host load, not this test;"
+        " confirm with ~/code/.claude/scripts/host-pressure.sh <captured_at>"
+    ) in lines
+
+
+def test_calm_host_prints_plain_numbers(tmp_path: Path) -> None:
+    _write_failure(
+        root=tmp_path,
+        run_id=RUN_ID,
+        nodeid=CALL_NODEID,
+        host_pressure=_pressure(memory_avg10=0.5, host_stall=False),
+    )
+    write_run_index(root=tmp_path, run_id=RUN_ID)
+
+    lines = render_report(root=tmp_path, run_id=None).splitlines()
+
+    assert (
+        "  host: memory PSI avg10 0.50% / cpu 65.53% / io ? / MemAvailable 1280 MB"
+    ) in lines
+    assert not any("MEMORY STALL" in line for line in lines)
+
+
+@pytest.mark.parametrize("host_pressure", [None, "garbage", ["x"]])
+def test_missing_or_odd_host_pressure_prints_no_host_line(
+    tmp_path: Path, host_pressure: object
+) -> None:
+    _write_failure(
+        root=tmp_path, run_id=RUN_ID, nodeid=CALL_NODEID, host_pressure=host_pressure
+    )
+    write_run_index(root=tmp_path, run_id=RUN_ID)
+
+    lines = render_report(root=tmp_path, run_id=None).splitlines()
+
+    assert not any(line.startswith("  host:") for line in lines)
 
 
 def _seed_run(*, root: Path, run_id: str = RUN_ID) -> tuple[Path, Path]:

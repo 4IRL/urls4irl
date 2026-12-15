@@ -15,7 +15,12 @@ On a failing UI test, `capture_failure` writes into
 - `trace.zip`: the Playwright trace — only when opted in with
   `U4I_UI_TRACE=retain-on-failure` (off by default: it costs ~+30% UI-suite
   wall-clock; everything else above is always captured),
-- `failure.json`: the record indexing all of the above.
+- `failure.json`: the record indexing all of the above, plus `host_pressure`:
+  the host's PSI (memory/cpu/io `some` avg10/avg60, memory `full` avg10) and
+  MemAvailable, read first so avg10 still covers the 10 s before the failure.
+  `host_stall` is true when memory `some` avg10 is at least
+  `HOST_STALL_MEM_PSI` (hostq's admission threshold): the host was thrashing,
+  so the timeout is likely host load, not the test (urls4irl #1087).
 
 Sensitivity: `console.json` / `network.json` exclude headers and bodies, but
 `trace.zip` (Playwright tracing: action timeline + screencast, no DOM
@@ -86,6 +91,13 @@ NETWORK_FILE = "network.json"
 TRACE_FILE = "trace.zip"
 INDEX_FILE = "index.json"
 LATEST_FILE = "latest.json"
+
+# /proc in a container shows the host's PSI and meminfo, which is what a stall check needs.
+PROC_ROOT = Path("/proc")
+PSI_RESOURCES = ("memory", "cpu", "io")
+PSI_FIELD = re.compile(r"(avg10|avg60)=([0-9]+(?:\.[0-9]+)?)\b")
+# Mirrors hostq's HOSTQ_MEM_PSI_MAX default: the memory pressure at which it holds new jobs.
+HOST_STALL_MEM_PSI = 5.0
 
 StepResult = TypeVar("StepResult")
 EventPayload = TypeVar("EventPayload")
@@ -275,6 +287,56 @@ def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _parse_psi(text: str) -> dict[str, float | None]:
+    """`some` avg10/avg60 and `full` avg10 from one /proc/pressure/<resource> file."""
+    parsed: dict[str, float | None] = {
+        "some_avg10": None,
+        "some_avg60": None,
+        "full_avg10": None,
+    }
+    for line in text.splitlines():
+        kind, _, rest = line.partition(" ")
+        if kind not in ("some", "full"):
+            continue
+        for field, value in PSI_FIELD.findall(rest):
+            key = f"{kind}_{field}"
+            if key in parsed:
+                parsed[key] = float(value)
+    return parsed
+
+
+def _mem_available_mb(text: str) -> int | None:
+    for line in text.splitlines():
+        if line.startswith("MemAvailable:"):
+            fields = line.split()
+            if len(fields) >= 2 and fields[1].isdigit():
+                return int(fields[1]) // 1024
+    return None
+
+
+def read_host_pressure(*, proc_root: Path) -> dict[str, object]:
+    """The host's pressure right now; an unreadable source becomes None, never an error."""
+    pressure: dict[str, object] = {}
+    for resource in PSI_RESOURCES:
+        try:
+            text = (proc_root / "pressure" / resource).read_text(encoding="utf-8")
+        except OSError:
+            pressure[resource] = None
+            continue
+        pressure[resource] = _parse_psi(text)
+    try:
+        meminfo = (proc_root / "meminfo").read_text(encoding="utf-8")
+    except OSError:
+        meminfo = ""
+    pressure["mem_available_mb"] = _mem_available_mb(meminfo)
+    memory = pressure["memory"]
+    mem_avg10 = memory.get("some_avg10") if isinstance(memory, dict) else None
+    pressure["host_stall"] = (
+        None if mem_avg10 is None else mem_avg10 >= HOST_STALL_MEM_PSI
+    )
+    return pressure
+
+
 def _record_error(*, step: str, errors: list[str], exc: Exception) -> None:
     errors.append(f"{step}: {type(exc).__name__}: {exc}")
 
@@ -347,6 +409,7 @@ def capture_failure(
     worker: str,
     run_id: str,
     trace: bool,
+    proc_root: Path = PROC_ROOT,
 ) -> Path:
     """Write every artifact for one failing test into `dest`; never raises.
 
@@ -354,6 +417,12 @@ def capture_failure(
     record write failed — e.g. `dest` is unwritable).
     """
     errors: list[str] = []
+    # First, before the slow page captures: avg10 must still cover the failure.
+    host_pressure = _attempt(
+        step="host_pressure",
+        errors=errors,
+        action=lambda: read_host_pressure(proc_root=proc_root),
+    )
     _run_step(
         step="mkdir",
         errors=errors,
@@ -409,6 +478,7 @@ def capture_failure(
             "page_errors": len(recorder.page_errors),
             "failed_requests": len(recorder.failed_requests),
         },
+        "host_pressure": host_pressure,
         "capture_errors": errors,
     }
     _run_step(
@@ -441,6 +511,7 @@ def write_run_index(*, root: Path, run_id: str) -> Path | None:
             continue
         if not isinstance(record, dict):
             continue
+        host_pressure = record.get("host_pressure")
         failures.append(
             {
                 "nodeid": record.get("nodeid"),
@@ -449,6 +520,11 @@ def write_run_index(*, root: Path, run_id: str) -> Path | None:
                 "error_summary": record.get("error_summary"),
                 "counts": record.get("counts"),
                 "trace": bool(record.get("trace")),
+                "host_stall": (
+                    host_pressure.get("host_stall")
+                    if isinstance(host_pressure, dict)
+                    else None
+                ),
             }
         )
     if not failures:

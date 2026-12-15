@@ -137,9 +137,9 @@ Layout, under `tmp/test-artifacts/` (gitignored; `web` bind-mounts it, and every
 tmp/test-artifacts/
 ├── latest.json                   ← points at the newest run that had a failure
 └── <run>/                        ← 8-hex run id, shared by every xdist worker of one pytest invocation
-    ├── index.json                ← every failure in the run: nodeid, dir, phase, error_summary, counts, trace
+    ├── index.json                ← every failure in the run: nodeid, dir, phase, error_summary, counts, trace, host_stall
     └── <test>/                   ← sanitized nodeid (tests/functional/ dropped, / and :: → __, capped at 120 chars + hash)
-        ├── failure.json          ← the record: nodeid, phase, error_summary, worker, captured_at, pages, counts, capture_errors
+        ├── failure.json          ← the record: nodeid, phase, error_summary, worker, captured_at, pages, counts, host_pressure, capture_errors
         ├── page-<N>.png          ← full-page screenshot per open page (popups get page-1, page-2, …)
         ├── page-<N>.html         ← that page's DOM at failure time
         ├── console.json          ← last 300 console entries + up to 100 uncaught page errors
@@ -148,6 +148,8 @@ tmp/test-artifacts/
 ```
 
 A green run writes nothing (no run dir, no `index.json`, `latest.json` untouched). Each capture step is isolated: if the browser is already gone (e.g. the hub `playwright` idle-reaped mid-test) or the disk is full, the failing step is recorded in `failure.json`'s `capture_errors` and the rest is still written; capture never raises in fixture teardown.
+
+`host_pressure` is the host's state when the failure was captured, read before anything else: PSI `some` avg10/avg60 for memory, CPU and I/O (memory `full` avg10 too) and `MemAvailable`. `host_stall` (also in `index.json`) is true when memory PSI avg10 is at least 5%, the level at which hostq holds new jobs. A timeout with `host_stall: true` points at the host thrashing, not the test (#1087): `make test-artifacts` prints `host: MEMORY STALL (…)`, and `~/code/.claude/scripts/host-pressure.sh <captured_at>` shows the sysstat window around it. `null` means `/proc/pressure` was unreadable.
 
 What is and is not captured:
 
