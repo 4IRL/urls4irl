@@ -35,7 +35,9 @@ nav {
            The navbar is that element. Field reports only, unverified on a device. */
         position: sticky;
         top: 0;
-        z-index: 1020;
+        /* Below modals (1055) but above page overlays: the navbar's backdrop (1040) and
+           dropdown (1050) are stacked inside this context. */
+        z-index: 1050;
         box-sizing: content-box;
         height: 3rem;
         /* !important: Bootstrap's .py-0 on the navbar sets padding-top: 0 !important. */
@@ -782,8 +784,9 @@ body.ptr-settling {
 
 .ptr-indicator {
     position: fixed;
-    /* Centered in the gap revealed by the pull (half of --ptr-pull), never above the safe area. */
-    top: max(env(safe-area-inset-top), calc(var(--ptr-pull, 0px) / 2 - 0.875rem));
+    /* Centered in the gap revealed by the pull (half of --ptr-pull). It fades in with
+       --ptr-progress so it is not drawn over the dragged page while the gap is short. */
+    top: calc(var(--ptr-pull, 0px) / 2 - 0.875rem);
     left: 50%;
     width: 1.75rem;
     height: 1.75rem;
@@ -797,7 +800,10 @@ body.ptr-settling {
     transform: rotate(var(--ptr-angle, 0deg));
 }
 
-.ptr-indicator.ptr-pulling,
+.ptr-indicator.ptr-pulling {
+    opacity: var(--ptr-progress, 0);
+}
+
 .ptr-indicator.ptr-refreshing {
     opacity: 1;
 }

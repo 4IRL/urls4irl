@@ -228,6 +228,9 @@ describe("initPullToRefresh", () => {
     expect(indicator.classList.contains("ptr-pulling")).toBe(true);
     expect(indicator.classList.contains("ptr-ready")).toBe(false);
     expect(getPullProperty()).toBe("20px");
+    expect(
+      document.documentElement.style.getPropertyValue("--ptr-progress"),
+    ).toBe("0.3125");
     expect(document.body.classList.contains("ptr-dragging")).toBe(true);
   });
 
@@ -242,6 +245,9 @@ describe("initPullToRefresh", () => {
     expect(indicator.classList.contains("ptr-pulling")).toBe(true);
     expect(indicator.classList.contains("ptr-ready")).toBe(true);
     expect(getPullProperty()).toBe("110px");
+    expect(
+      document.documentElement.style.getPropertyValue("--ptr-progress"),
+    ).toBe("1");
   });
 
   it("holds the page at the threshold while the reload runs", () => {

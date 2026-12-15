@@ -24,6 +24,7 @@ const BODY_DRAGGING_CLASS = "ptr-dragging";
 const BODY_SETTLING_CLASS = "ptr-settling";
 const PULL_DISTANCE_PROPERTY = "--ptr-pull";
 const PULL_ANGLE_PROPERTY = "--ptr-angle";
+const PULL_PROGRESS_PROPERTY = "--ptr-progress";
 
 const IGNORED_TARGET_SELECTOR =
   "input, textarea, select, [contenteditable='true'], .modal.show";
@@ -80,6 +81,12 @@ function setPullDistance(distance: number): void {
   root.style.setProperty(
     PULL_ANGLE_PROPERTY,
     `${distance * SPIN_DEGREES_PER_PX}deg`,
+  );
+  // Unitless 0..1 so the spinner fades in as the gap opens, instead of
+  // overlapping the dragged navbar while the gap is still short.
+  root.style.setProperty(
+    PULL_PROGRESS_PROPERTY,
+    `${Math.min(distance / REFRESH_THRESHOLD_PX, 1)}`,
   );
 }
 
