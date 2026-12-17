@@ -11779,7 +11779,7 @@
       },
       "AdminActionErrorCodes": {
         "type": "integer",
-        "enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        "enum": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
         "x-enum-varnames": [
           "UNKNOWN_ERROR",
           "INVALID_FORM_INPUT",
@@ -11791,7 +11791,14 @@
           "EMAIL_SEND_FAILURE",
           "LAST_CREDENTIAL_FORBIDDEN",
           "TARGET_ERASED",
-          "METRIC_FLOW_LIMIT_REACHED"
+          "METRIC_FLOW_LIMIT_REACHED",
+          "WEBHOOK_INVALID_URL",
+          "WEBHOOK_HUB_UNAVAILABLE",
+          "WEBHOOK_HUB_ERROR",
+          "WEBHOOK_OPERATOR_LOCKED",
+          "WEBHOOK_CHANGED_SINCE_LOAD",
+          "WEBHOOK_NOT_SET_UP",
+          "WEBHOOK_DISABLED"
         ],
         "description": "Error codes for AdminActionErrorCodes"
       },
