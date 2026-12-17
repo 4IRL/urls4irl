@@ -128,6 +128,7 @@ class ADMIN_ROUTES:
     HEALTH_PAGE = _ADMIN + "admin_health"
     HEALTH_SNAPSHOT = _ADMIN + "admin_health_snapshot"
     SYSTEM_OPERATIONS_PAGE = _ADMIN + "admin_system_operations"
+    WEBHOOKS_PAGE = _ADMIN + "admin_webhooks"
     USERS_PAGE = _ADMIN + "admin_users"
     USERS_SEARCH = _ADMIN + "admin_users_search"
     USER_DETAIL = _ADMIN + "admin_user_detail"
@@ -157,6 +158,10 @@ class ADMIN_ROUTES:
     METRIC_FLOW_DELETE = _ADMIN + "delete_metric_flow"
     METRIC_FLOW_CATALOG = _ADMIN + "get_metric_flow_catalog"
     METRIC_FLOW_PREVIEW = _ADMIN + "preview_metric_flow"
+    # Hub-held webhook destination endpoints
+    WEBHOOK_STATE = _ADMIN + "admin_webhook_state"
+    WEBHOOK_REPLACE = _ADMIN + "admin_webhook_replace"
+    WEBHOOK_TEST = _ADMIN + "admin_webhook_test"
 
 
 class METRICS_ROUTES:
@@ -414,6 +419,10 @@ ADMIN_JS_ROUTES: dict[str, JsRoute] = {
     "adminMetricFlowDelete": JsRoute(ADMIN_ROUTES.METRIC_FLOW_DELETE, {"flow_id": -1}),
     "adminMetricFlowCatalog": JsRoute(ADMIN_ROUTES.METRIC_FLOW_CATALOG, {}),
     "adminMetricFlowPreview": JsRoute(ADMIN_ROUTES.METRIC_FLOW_PREVIEW, {}),
+    # Admin webhooks screen
+    "adminWebhookState": JsRoute(ADMIN_ROUTES.WEBHOOK_STATE, {}),
+    "adminWebhookReplace": JsRoute(ADMIN_ROUTES.WEBHOOK_REPLACE, {}),
+    "adminWebhookTest": JsRoute(ADMIN_ROUTES.WEBHOOK_TEST, {}),
 }
 
 # Endpoints whose XHR calls get a JSON 429 (the builder shows an inline error)

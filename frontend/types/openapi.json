@@ -2411,6 +2411,318 @@
         }
       }
     },
+    "/admin/webhooks/state": {
+      "get": {
+        "operationId": "adminWebhookState",
+        "tags": ["admin"],
+        "security": [
+          {
+            "sessionAuth": [],
+            "adminSession": []
+          }
+        ],
+        "description": "Read the derived state of one hub-held webhook destination (contact or activity). Never returns the webhook URL in any form.",
+        "parameters": [
+          {
+            "name": "destination",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": ["urls4irl_contact", "urls4irl_activity"],
+              "type": "string"
+            },
+            "description": "Hub-held destination to read (contact or activity only)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Webhook state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookStateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse_AdminActionErrorCodes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": {
+          "AdminActionErrorCodes": {
+            "$ref": "#/components/schemas/AdminActionErrorCodes"
+          }
+        }
+      }
+    },
+    "/admin/webhooks/replace": {
+      "post": {
+        "operationId": "adminWebhookReplace",
+        "tags": ["admin"],
+        "security": [
+          {
+            "sessionAuth": [],
+            "adminSession": [],
+            "csrfToken": []
+          }
+        ],
+        "description": "Write a Discord webhook URL into the hub for a destination and enable it. Refused with 403 when an operator disabled it and 409 when it changed since the page loaded (unless overwrite is set).",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookReplaceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Webhook state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookStateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse_AdminActionErrorCodes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookConflictResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse_AdminActionErrorCodes"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": {
+          "AdminActionErrorCodes": {
+            "$ref": "#/components/schemas/AdminActionErrorCodes"
+          }
+        }
+      }
+    },
+    "/admin/webhooks/test": {
+      "post": {
+        "operationId": "adminWebhookTest",
+        "tags": ["admin"],
+        "security": [
+          {
+            "sessionAuth": [],
+            "adminSession": [],
+            "csrfToken": []
+          }
+        ],
+        "description": "Send a test message through an active destination and report whether it was delivered, queued, dead or not reported.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookTestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Webhook test",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookTestResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse_AdminActionErrorCodes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse_AdminActionErrorCodes"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-error-codes": {
+          "AdminActionErrorCodes": {
+            "$ref": "#/components/schemas/AdminActionErrorCodes"
+          }
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "operationId": "apiV1GetMe",
@@ -12231,6 +12543,232 @@
           }
         },
         "required": ["steps"],
+        "type": "object"
+      },
+      "WebhookDestinationView": {
+        "description": "What a webhook card shows and allows. Carries no URL in any form.",
+        "properties": {
+          "name": {
+            "description": "Hub destination name",
+            "type": "string"
+          },
+          "label": {
+            "description": "Human label for the destination",
+            "type": "string"
+          },
+          "display_state": {
+            "description": "State chip the card shows",
+            "enum": ["not_set_up", "active", "disabled", "unknown"],
+            "type": "string"
+          },
+          "pending": {
+            "description": "True while the destination has no URL",
+            "type": "boolean"
+          },
+          "disabled_by": {
+            "anyOf": [
+              {
+                "enum": ["app", "system", "operator", "unknown"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who disabled it, when display_state is disabled"
+          },
+          "disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Hub-supplied disable reason, when present"
+          },
+          "locked": {
+            "description": "True when this app cannot change the state",
+            "type": "boolean"
+          },
+          "can_replace": {
+            "description": "Whether a new URL may be saved",
+            "type": "boolean"
+          },
+          "can_test": {
+            "description": "Whether a test message may be sent",
+            "type": "boolean"
+          },
+          "last_changed_by": {
+            "anyOf": [
+              {
+                "enum": ["app", "operator"],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Who last changed it; null when the hub's was invalid"
+          },
+          "last_changed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Hub RFC3339 timestamp, unchanged; the stale-check token"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "display_state",
+          "pending",
+          "locked",
+          "can_replace",
+          "can_test"
+        ],
+        "type": "object"
+      },
+      "WebhookStateResponse": {
+        "properties": {
+          "status": {
+            "const": "Success",
+            "description": "Response status, always Success",
+            "type": "string"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/WebhookDestinationView",
+            "description": "Current destination view"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Result message (present on replace)"
+          }
+        },
+        "required": ["status", "destination"],
+        "type": "object"
+      },
+      "WebhookReplaceRequest": {
+        "properties": {
+          "destination": {
+            "description": "Hub-held destination to fill (contact or activity only).",
+            "enum": ["urls4irl_contact", "urls4irl_activity"],
+            "type": "string"
+          },
+          "webhook_url": {
+            "description": "Discord webhook URL, trimmed. Never echoed, stored or logged by urls4irl. The host allowlist is applied by the service, not here.",
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "expected_last_changed_at": {
+            "description": "The destination's last_changed_at as the page loaded it (stale check).",
+            "type": "string"
+          },
+          "overwrite": {
+            "description": "Replace even when the destination changed since it was loaded.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "destination",
+          "webhook_url",
+          "expected_last_changed_at",
+          "overwrite"
+        ],
+        "type": "object"
+      },
+      "WebhookConflictResponse": {
+        "description": "Failure body that may carry the fresh view (replace 409 / 403).",
+        "properties": {
+          "status": {
+            "const": "Failure",
+            "description": "Error status, always Failure",
+            "type": "string"
+          },
+          "message": {
+            "description": "Curated error message",
+            "type": "string"
+          },
+          "errorCode": {
+            "description": "Application-specific error code",
+            "type": "integer"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebhookDestinationView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Fresh destination view, when it could be read"
+          }
+        },
+        "required": ["status", "message", "errorCode"],
+        "type": "object"
+      },
+      "WebhookTestRequest": {
+        "properties": {
+          "destination": {
+            "description": "Hub-held destination to send a test message to.",
+            "enum": ["urls4irl_contact", "urls4irl_activity"],
+            "type": "string"
+          }
+        },
+        "required": ["destination"],
+        "type": "object"
+      },
+      "WebhookTestResponse": {
+        "properties": {
+          "status": {
+            "const": "Success",
+            "description": "Response status, always Success",
+            "type": "string"
+          },
+          "outcome": {
+            "description": "Delivery outcome of the test message",
+            "enum": ["delivered", "queued", "dead", "none"],
+            "type": "string"
+          },
+          "http_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Discord's status code for delivered/dead outcomes"
+          },
+          "message": {
+            "description": "Curated result message",
+            "type": "string"
+          }
+        },
+        "required": ["status", "outcome", "message"],
         "type": "object"
       },
       "ApiUserProfileSchema": {

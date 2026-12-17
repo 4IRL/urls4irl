@@ -1474,6 +1474,153 @@
       "templates": []
     },
     {
+      "blueprint": "admin",
+      "decorators": [
+        "admin_login_required"
+      ],
+      "endpoint": "admin.admin_webhooks",
+      "handler": "backend/admin/webhook_routes.py:admin_webhooks",
+      "js": {
+        "indirect": null,
+        "no_js": null,
+        "route_keys": [],
+        "template_url_for": [
+          "admin_portal/_nav.html",
+          "admin_portal/webhooks/index.html"
+        ]
+      },
+      "methods": [
+        "GET"
+      ],
+      "rule": "/admin/webhooks",
+      "schemas": null,
+      "services": [
+        "backend.admin.webhooks_service:load_destination_views",
+        "backend.admin.webhooks_service:placeholder_view"
+      ],
+      "templates": [
+        "admin_portal/webhooks/index.html"
+      ]
+    },
+    {
+      "blueprint": "admin",
+      "decorators": [
+        "admin_required",
+        "api_route"
+      ],
+      "endpoint": "admin.admin_webhook_replace",
+      "handler": "backend/admin/webhook_routes.py:admin_webhook_replace",
+      "js": {
+        "indirect": null,
+        "no_js": null,
+        "route_keys": [
+          "adminWebhookReplace"
+        ],
+        "template_url_for": []
+      },
+      "methods": [
+        "POST"
+      ],
+      "rule": "/admin/webhooks/replace",
+      "schemas": {
+        "query": null,
+        "request": "backend.schemas.requests.webhooks.WebhookReplaceRequest",
+        "response": "backend.schemas.webhooks.WebhookStateResponse",
+        "status_codes": {
+          "200": "backend.schemas.webhooks.WebhookStateResponse",
+          "400": "backend.schemas.errors.ErrorResponse",
+          "401": "backend.schemas.errors.ErrorResponse",
+          "403": "backend.schemas.webhooks.WebhookConflictResponse",
+          "404": "backend.schemas.errors.ErrorResponse",
+          "409": "backend.schemas.webhooks.WebhookConflictResponse",
+          "502": "backend.schemas.errors.ErrorResponse",
+          "503": "backend.schemas.errors.ErrorResponse"
+        }
+      },
+      "services": [
+        "backend.admin.webhooks_service:replace_webhook"
+      ],
+      "templates": []
+    },
+    {
+      "blueprint": "admin",
+      "decorators": [
+        "admin_required",
+        "api_route"
+      ],
+      "endpoint": "admin.admin_webhook_state",
+      "handler": "backend/admin/webhook_routes.py:admin_webhook_state",
+      "js": {
+        "indirect": null,
+        "no_js": null,
+        "route_keys": [
+          "adminWebhookState"
+        ],
+        "template_url_for": []
+      },
+      "methods": [
+        "GET"
+      ],
+      "rule": "/admin/webhooks/state",
+      "schemas": {
+        "query": "backend.schemas.requests.webhooks.WebhookStateQuery",
+        "request": null,
+        "response": "backend.schemas.webhooks.WebhookStateResponse",
+        "status_codes": {
+          "200": "backend.schemas.webhooks.WebhookStateResponse",
+          "400": "backend.schemas.errors.ErrorResponse",
+          "401": "backend.schemas.errors.ErrorResponse",
+          "404": "backend.schemas.errors.ErrorResponse",
+          "502": "backend.schemas.errors.ErrorResponse",
+          "503": "backend.schemas.errors.ErrorResponse"
+        }
+      },
+      "services": [
+        "backend.admin.webhooks_service:get_webhook_state"
+      ],
+      "templates": []
+    },
+    {
+      "blueprint": "admin",
+      "decorators": [
+        "admin_required",
+        "api_route"
+      ],
+      "endpoint": "admin.admin_webhook_test",
+      "handler": "backend/admin/webhook_routes.py:admin_webhook_test",
+      "js": {
+        "indirect": null,
+        "no_js": null,
+        "route_keys": [
+          "adminWebhookTest"
+        ],
+        "template_url_for": []
+      },
+      "methods": [
+        "POST"
+      ],
+      "rule": "/admin/webhooks/test",
+      "schemas": {
+        "query": null,
+        "request": "backend.schemas.requests.webhooks.WebhookTestRequest",
+        "response": "backend.schemas.webhooks.WebhookTestResponse",
+        "status_codes": {
+          "200": "backend.schemas.webhooks.WebhookTestResponse",
+          "400": "backend.schemas.errors.ErrorResponse",
+          "401": "backend.schemas.errors.ErrorResponse",
+          "403": "backend.schemas.errors.ErrorResponse",
+          "404": "backend.schemas.errors.ErrorResponse",
+          "409": "backend.schemas.errors.ErrorResponse",
+          "502": "backend.schemas.errors.ErrorResponse",
+          "503": "backend.schemas.errors.ErrorResponse"
+        }
+      },
+      "services": [
+        "backend.admin.webhooks_service:send_webhook_test"
+      ],
+      "templates": []
+    },
+    {
       "blueprint": "metrics",
       "decorators": [
         "csrf.exempt",

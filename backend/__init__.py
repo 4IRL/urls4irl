@@ -306,6 +306,7 @@ def create_app(
     from backend.admin import (  # noqa: F401 — registers admin ops + metric flow routes
         action_routes,
         metric_flow_routes,
+        webhook_routes,
     )
     from backend.admin.routes import admin as admin_blueprint
     from backend.api_v1.routes import api_v1

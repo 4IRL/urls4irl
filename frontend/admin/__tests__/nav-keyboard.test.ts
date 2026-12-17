@@ -18,6 +18,7 @@ const NAV_HTML = `
       <li><a id="AdminNavDashboard" class="admin-nav-link" href="/admin">Dashboard</a></li>
       <li><a id="AdminNavHealth" class="admin-nav-link active" href="/admin/health">Health</a></li>
       <li><a id="AdminNavSystemOps" class="admin-nav-link" href="/admin/system-operations">System Operations</a></li>
+      <li><a id="AdminNavWebhooks" class="admin-nav-link" href="/admin/webhooks">Webhooks<span id="AdminNavWebhooksBadge" class="admin-nav-badge"><span aria-hidden="true">1</span><span class="visually-hidden">(1 not set up)</span></span></a></li>
       <li><a id="AdminNavUsers" class="admin-nav-link" href="/admin/users">User Actions</a></li>
       <li><a id="AdminNavUtubActions" class="admin-nav-link" href="/admin/utubs">UTub Actions</a></li>
       <li><a id="AdminNavDbBrowser" class="admin-nav-link" href="/admin/db">DB</a></li>
@@ -61,6 +62,19 @@ describe("admin nav keyboard", () => {
     expect(document.activeElement).toBe(link("AdminNavSystemOps"));
     expect(link("AdminNavSystemOps").getAttribute("tabindex")).toBe("0");
     expect(link("AdminNavHealth").getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("walks System Operations, Webhooks, User Actions in nav order", () => {
+    link("AdminNavSystemOps").focus();
+    press({ id: "AdminNavSystemOps", key: "ArrowRight" });
+
+    expect(document.activeElement).toBe(link("AdminNavWebhooks"));
+    expect(link("AdminNavWebhooks").getAttribute("tabindex")).toBe("0");
+
+    press({ id: "AdminNavWebhooks", key: "ArrowRight" });
+
+    expect(document.activeElement).toBe(link("AdminNavUsers"));
+    expect(link("AdminNavWebhooks").getAttribute("tabindex")).toBe("-1");
   });
 
   it("ArrowLeft moves focus to the previous link", () => {

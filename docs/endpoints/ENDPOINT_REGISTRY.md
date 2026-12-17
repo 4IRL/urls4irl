@@ -394,6 +394,42 @@ Mechanical map of every app route: handler, decorators, service, schema, templat
 - **Template:** —
 - **JS:** template url_for: `admin_portal/utubs/detail.html`
 
+### `GET /admin/webhooks` — `admin.admin_webhooks`
+
+- **Handler:** `backend/admin/webhook_routes.py:admin_webhooks`
+- **Decorators:** `admin_login_required`
+- **Service:** `backend.admin.webhooks_service:load_destination_views`, `backend.admin.webhooks_service:placeholder_view`
+- **Schema:** —
+- **Template:** `admin_portal/webhooks/index.html`
+- **JS:** template url_for: `admin_portal/_nav.html`, `admin_portal/webhooks/index.html`
+
+### `POST /admin/webhooks/replace` — `admin.admin_webhook_replace`
+
+- **Handler:** `backend/admin/webhook_routes.py:admin_webhook_replace`
+- **Decorators:** `admin_required`, `api_route`
+- **Service:** `backend.admin.webhooks_service:replace_webhook`
+- **Schema:** request: `backend.schemas.requests.webhooks.WebhookReplaceRequest`; response: `backend.schemas.webhooks.WebhookStateResponse`; status: 200 `backend.schemas.webhooks.WebhookStateResponse`, 400 `backend.schemas.errors.ErrorResponse`, 401 `backend.schemas.errors.ErrorResponse`, 403 `backend.schemas.webhooks.WebhookConflictResponse`, 404 `backend.schemas.errors.ErrorResponse`, 409 `backend.schemas.webhooks.WebhookConflictResponse`, 502 `backend.schemas.errors.ErrorResponse`, 503 `backend.schemas.errors.ErrorResponse`
+- **Template:** —
+- **JS:** keys: `adminWebhookReplace`
+
+### `GET /admin/webhooks/state` — `admin.admin_webhook_state`
+
+- **Handler:** `backend/admin/webhook_routes.py:admin_webhook_state`
+- **Decorators:** `admin_required`, `api_route`
+- **Service:** `backend.admin.webhooks_service:get_webhook_state`
+- **Schema:** query: `backend.schemas.requests.webhooks.WebhookStateQuery`; response: `backend.schemas.webhooks.WebhookStateResponse`; status: 200 `backend.schemas.webhooks.WebhookStateResponse`, 400 `backend.schemas.errors.ErrorResponse`, 401 `backend.schemas.errors.ErrorResponse`, 404 `backend.schemas.errors.ErrorResponse`, 502 `backend.schemas.errors.ErrorResponse`, 503 `backend.schemas.errors.ErrorResponse`
+- **Template:** —
+- **JS:** keys: `adminWebhookState`
+
+### `POST /admin/webhooks/test` — `admin.admin_webhook_test`
+
+- **Handler:** `backend/admin/webhook_routes.py:admin_webhook_test`
+- **Decorators:** `admin_required`, `api_route`
+- **Service:** `backend.admin.webhooks_service:send_webhook_test`
+- **Schema:** request: `backend.schemas.requests.webhooks.WebhookTestRequest`; response: `backend.schemas.webhooks.WebhookTestResponse`; status: 200 `backend.schemas.webhooks.WebhookTestResponse`, 400 `backend.schemas.errors.ErrorResponse`, 401 `backend.schemas.errors.ErrorResponse`, 403 `backend.schemas.errors.ErrorResponse`, 404 `backend.schemas.errors.ErrorResponse`, 409 `backend.schemas.errors.ErrorResponse`, 502 `backend.schemas.errors.ErrorResponse`, 503 `backend.schemas.errors.ErrorResponse`
+- **Template:** —
+- **JS:** keys: `adminWebhookTest`
+
 ## api_v1
 
 ### `POST /api/v1/auth/google` — `api_v1.api_v1_auth_google`

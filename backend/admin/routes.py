@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from flask import Blueprint, abort, render_template, request
+from flask import Blueprint, abort, g, render_template, request
 from flask.wrappers import Response as FlaskResponse
 from flask_login import current_user
 from sqlalchemy import or_
@@ -24,6 +24,7 @@ from backend.admin.user_service import (
     get_user_detail,
     search_users,
 )
+from backend.admin.webhooks_service import lookup_nav_badge_count
 from backend.api_common.auth_decorators import admin_login_required
 from backend.extensions import audit
 from backend.models.urls import Urls
@@ -71,6 +72,34 @@ def provide_constants() -> dict:
 @admin.context_processor
 def provide_admin_portal_strings() -> dict:
     return {"ADMIN_PORTAL_STRINGS": ADMIN_PORTAL_STRINGS}
+
+
+def _webhooks_badge_count() -> int | None:
+    """Not-set-up destination count for the nav badge (``None`` = no badge).
+
+    A page route that already fetched the hub (``/admin/webhooks``) leaves its
+    count on ``g``, so the nav makes no second call; otherwise the per-process
+    cache and a short-timeout lookup decide. Lazy so renders that skip the nav
+    (the polled health fragment) never touch the hub.
+    """
+    if hasattr(g, "admin_webhooks_badge_count"):
+        return g.admin_webhooks_badge_count
+    return lookup_nav_badge_count()
+
+
+@admin.context_processor
+def provide_webhooks_badge_count() -> dict:
+    return {"admin_webhooks_badge_count": _webhooks_badge_count}
+
+
+@admin.teardown_request
+def clear_webhooks_badge_count(_error: BaseException | None) -> None:
+    """Never let one request's badge count outlive it.
+
+    ``g`` is per app context, and an app context that was pushed before the
+    request (a test harness, a CLI shell) is shared across requests.
+    """
+    g.pop("admin_webhooks_badge_count", None)
 
 
 @admin.route("/admin", methods=["GET"])

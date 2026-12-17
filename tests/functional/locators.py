@@ -1354,14 +1354,39 @@ class AdminPortalLocators(GenericPageLocator):
 
     # Navigation shell
     NAV = "#AdminNav"
+    NAV_LINKS = "#AdminNav a"
     NAV_DASHBOARD = "#AdminNavDashboard"
     NAV_HEALTH = "#AdminNavHealth"
     NAV_SYSTEM_OPS = "#AdminNavSystemOps"
+    NAV_WEBHOOKS = "#AdminNavWebhooks"
+    NAV_WEBHOOKS_BADGE = "#AdminNavWebhooksBadge"
     NAV_DB_BROWSER = "#AdminNavDbBrowser"
     NAV_USER_ACTIONS = "#AdminNavUsers"
     NAV_UTUB_ACTIONS = "#AdminNavUtubActions"
     NAV_AUDIT_LOG = "#AdminNavAuditLog"
     NAV_METRICS = "#AdminNavMetrics"
+
+    # Webhooks page. Per-card selectors are templates: format with
+    # ``name=<destination name>`` (e.g. ``APL.WEBHOOK_CARD.format(name=CONTACT)``).
+    WEBHOOKS_ROOT = "#AdminWebhooks"
+    WEBHOOKS_BANNER = "#AdminWebhooksBanner"
+    WEBHOOKS_BANNER_RETRY = "#AdminWebhooksBannerRetry"
+    WEBHOOK_CARD = "#AdminWebhookCard-{name}"
+    WEBHOOK_CHIP = "#AdminWebhookCard-{name} .admin-webhook-chip"
+    WEBHOOK_LOCKED_BADGE = "#AdminWebhookCard-{name} .admin-locked-badge"
+    WEBHOOK_NOTE = "#AdminWebhookCard-{name} .admin-webhook-note"
+    WEBHOOK_HAS_URL = "#AdminWebhookCard-{name} .admin-webhook-has-url"
+    WEBHOOK_FORM = "#AdminWebhookForm-{name}"
+    WEBHOOK_URL_LABEL = "#AdminWebhookUrlLabel-{name}"
+    WEBHOOK_URL_INPUT = "#AdminWebhookUrl-{name}"
+    WEBHOOK_SAVE = "#AdminWebhookSave-{name}"
+    WEBHOOK_TEST = "#AdminWebhookTest-{name}"
+    WEBHOOK_TRY_AGAIN = "#AdminWebhookTryAgain-{name}"
+    WEBHOOK_HINT = "#AdminWebhookHint-{name}"
+    WEBHOOK_RESULT = "#AdminWebhookResult-{name}"
+    WEBHOOK_STALE = "#AdminWebhookStale-{name}"
+    WEBHOOK_RELOAD = "#AdminWebhookReload-{name}"
+    WEBHOOK_REPLACE_ANYWAY = "#AdminWebhookReplaceAnyway-{name}"
 
     # Health dashboard page
     HEALTH_TITLE = "#AdminHealthTitle"

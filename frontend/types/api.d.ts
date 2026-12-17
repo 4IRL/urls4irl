@@ -448,6 +448,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/admin/webhooks/state": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description Read the derived state of one hub-held webhook destination (contact or activity). Never returns the webhook URL in any form. */
+    get: operations["adminWebhookState"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/webhooks/replace": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Write a Discord webhook URL into the hub for a destination and enable it. Refused with 403 when an operator disabled it and 409 when it changed since the page loaded (unless overwrite is set). */
+    post: operations["adminWebhookReplace"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/admin/webhooks/test": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** @description Send a test message through an active destination and report whether it was delivered, queued, dead or not reported. */
+    post: operations["adminWebhookTest"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/me": {
     parameters: {
       query?: never;
@@ -2406,6 +2457,116 @@ export interface components {
     FlowResponseSchema: {
       /** @description Ordered funnel steps assembled server-side from the FLOWS registry; one entry per FlowDefinition step, in funnel order. */
       steps: components["schemas"]["FlowStepSchema"][];
+    };
+    /** @description What a webhook card shows and allows. Carries no URL in any form. */
+    WebhookDestinationView: {
+      /** @description Hub destination name */
+      name: string;
+      /** @description Human label for the destination */
+      label: string;
+      /**
+       * @description State chip the card shows
+       * @enum {string}
+       */
+      display_state: "not_set_up" | "active" | "disabled" | "unknown";
+      /** @description True while the destination has no URL */
+      pending: boolean;
+      /**
+       * @description Who disabled it, when display_state is disabled
+       * @default null
+       */
+      disabled_by: ("app" | "system" | "operator" | "unknown") | null;
+      /**
+       * @description Hub-supplied disable reason, when present
+       * @default null
+       */
+      disabled_reason: string | null;
+      /** @description True when this app cannot change the state */
+      locked: boolean;
+      /** @description Whether a new URL may be saved */
+      can_replace: boolean;
+      /** @description Whether a test message may be sent */
+      can_test: boolean;
+      /**
+       * @description Who last changed it; null when the hub's was invalid
+       * @default null
+       */
+      last_changed_by: ("app" | "operator") | null;
+      /**
+       * @description Hub RFC3339 timestamp, unchanged; the stale-check token
+       * @default null
+       */
+      last_changed_at: string | null;
+    };
+    WebhookStateResponse: {
+      /**
+       * @description Response status, always Success
+       * @constant
+       */
+      status: "Success";
+      /** @description Current destination view */
+      destination: components["schemas"]["WebhookDestinationView"];
+      /**
+       * @description Result message (present on replace)
+       * @default null
+       */
+      message: string | null;
+    };
+    WebhookReplaceRequest: {
+      /**
+       * @description Hub-held destination to fill (contact or activity only).
+       * @enum {string}
+       */
+      destination: "urls4irl_contact" | "urls4irl_activity";
+      /** @description Discord webhook URL, trimmed. Never echoed, stored or logged by urls4irl. The host allowlist is applied by the service, not here. */
+      webhook_url: string;
+      /** @description The destination's last_changed_at as the page loaded it (stale check). */
+      expected_last_changed_at: string;
+      /** @description Replace even when the destination changed since it was loaded. */
+      overwrite: boolean;
+    };
+    /** @description Failure body that may carry the fresh view (replace 409 / 403). */
+    WebhookConflictResponse: {
+      /**
+       * @description Error status, always Failure
+       * @constant
+       */
+      status: "Failure";
+      /** @description Curated error message */
+      message: string;
+      /** @description Application-specific error code */
+      errorCode: number;
+      /**
+       * @description Fresh destination view, when it could be read
+       * @default null
+       */
+      destination: components["schemas"]["WebhookDestinationView"] | null;
+    };
+    WebhookTestRequest: {
+      /**
+       * @description Hub-held destination to send a test message to.
+       * @enum {string}
+       */
+      destination: "urls4irl_contact" | "urls4irl_activity";
+    };
+    WebhookTestResponse: {
+      /**
+       * @description Response status, always Success
+       * @constant
+       */
+      status: "Success";
+      /**
+       * @description Delivery outcome of the test message
+       * @enum {string}
+       */
+      outcome: "delivered" | "queued" | "dead" | "none";
+      /**
+       * @description Discord's status code for delivered/dead outcomes
+       * @default null
+       */
+      http_status: number | null;
+      /** @description Curated result message */
+      message: string;
     };
     /** @description Authenticated user's profile for the mobile /api/v1 surface. */
     ApiUserProfileSchema: {
@@ -6814,6 +6975,248 @@ export interface operations {
       };
       /** @description Not found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  adminWebhookState: {
+    parameters: {
+      query: {
+        /** @description Hub-held destination to read (contact or activity only). */
+        destination: "urls4irl_contact" | "urls4irl_activity";
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Webhook state */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WebhookStateResponse"];
+        };
+      };
+      /** @description Bad request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse_AdminActionErrorCodes"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Error */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Service unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  adminWebhookReplace: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["WebhookReplaceRequest"];
+      };
+    };
+    responses: {
+      /** @description Webhook state */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WebhookStateResponse"];
+        };
+      };
+      /** @description Bad request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse_AdminActionErrorCodes"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WebhookConflictResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse_AdminActionErrorCodes"];
+        };
+      };
+      /** @description Error */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Service unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  adminWebhookTest: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: {
+      content: {
+        "application/json": components["schemas"]["WebhookTestRequest"];
+      };
+    };
+    responses: {
+      /** @description Webhook test */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["WebhookTestResponse"];
+        };
+      };
+      /** @description Bad request */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse_AdminActionErrorCodes"];
+        };
+      };
+      /** @description Unauthorized */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Forbidden */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse_AdminActionErrorCodes"];
+        };
+      };
+      /** @description Error */
+      502: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Service unavailable */
+      503: {
         headers: {
           [name: string]: unknown;
         };
