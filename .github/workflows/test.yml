@@ -205,6 +205,7 @@ jobs:
           - ['UI Settings Functional Tests', 'settings_ui', 2]
           - ['UI Cross-UTub Search Functional Tests', 'search_ui', 2]
           - ['UI Admin Functional Tests', 'admin_ui', 2]
+          - ['UI Admin Webhooks Functional Tests', 'admin_webhooks_ui', 2]
           - ['UI Trash Functional Tests', 'trash_ui', 2]
           - ['UI Invite Links Functional Tests', 'invite_links_ui', 2]
 
