@@ -76,6 +76,7 @@ COPY --chown=workflow:workflow backend/extensions/metrics/buckets.py /app/backen
 COPY --chown=workflow:workflow backend/metrics/gauges.py /app/backend/metrics/gauges.py
 COPY --chown=workflow:workflow backend/metrics/latency.py /app/backend/metrics/latency.py
 COPY --chown=workflow:workflow backend/utils/strings/metrics_strs.py /app/backend/utils/strings/metrics_strs.py
+COPY --chown=workflow:workflow backend/utils/notifs_hub_credentials.py /app/backend/utils/notifs_hub_credentials.py
 
 # Copy crontab job
 COPY docker/crontab.workflow /tmp/crontab.workflow

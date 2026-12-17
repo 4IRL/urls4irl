@@ -2,6 +2,7 @@ import logging
 import os
 import time
 import warnings
+from pathlib import Path
 from typing import Any, Awaitable, Callable, Generator, Optional, Tuple, Union
 
 import pytest
@@ -16,6 +17,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import scoped_session, sessionmaker
 
 from backend import create_app, db
+from backend.admin import webhooks_badge_cache as admin_badge_cache
 from backend.config import (
     POSTGRES_PASSWORD,
     POSTGRES_TEST_DB,
@@ -41,6 +43,7 @@ from backend.utils.strings import model_strs
 from backend.utils.strings.config_strs import CONFIG_ENVS
 from backend.utils.strings.url_validation_strs import URL_VALIDATION
 from scripts import testrun_resources
+from tests.hub_stub import HubEnv
 from tests.models_for_test import (
     all_empty_utubs,
     all_tags,
@@ -527,6 +530,38 @@ def app(db_transaction: Flask, caplog) -> Generator[Flask, None, None]:
     yield db_transaction
     if isinstance(db_transaction.session_interface, RedisSessionInterface):
         db_transaction.session_interface.client.flushdb()
+
+
+@pytest.fixture(autouse=True)
+def reset_webhooks_badge_cache() -> Generator[None, None, None]:
+    """Clear the per-process nav badge cache before and after every test.
+
+    Autouse and separate from the hub stub fixtures so tests that never use the
+    stub are covered too, and a cached count cannot leak in either direction.
+    """
+    admin_badge_cache.invalidate()
+    yield
+    admin_badge_cache.invalidate()
+
+
+@pytest.fixture
+def notifs_hub_env(tmp_path: Path) -> Generator[HubEnv, None, None]:
+    """A running hub stub plus a temp key dir (not yet wired to any app)."""
+    hub_env = HubEnv(tmp_path)
+    yield hub_env
+    hub_env.stop()
+
+
+@pytest.fixture
+def notifs_hub(app: Flask, notifs_hub_env: HubEnv) -> Generator[HubEnv, None, None]:
+    """``notifs_hub_env`` with ``app`` pointed at it (config restored after).
+
+    Functional tests whose app comes from another fixture call
+    ``notifs_hub_env.apply(<that app>)`` themselves.
+    """
+    previous = notifs_hub_env.apply(app)
+    yield notifs_hub_env
+    notifs_hub_env.restore(app, previous)
 
 
 @pytest.fixture
