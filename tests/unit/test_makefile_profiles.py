@@ -558,7 +558,12 @@ def _pytest_exec_line(output: str) -> str:
 @pytest.mark.parametrize("make_target", ["test-marker", "test-marker-parallel"])
 @pytest.mark.parametrize(
     "marker",
-    ["splash_ui", "splash_ui or home_ui", "(splash_ui or home_ui) and not slow"],
+    [
+        "splash_ui",
+        "splash_ui or home_ui",
+        "(splash_ui or home_ui) and not slow",
+        "admin_webhooks_ui",
+    ],
 )
 def test_ui_marker_starts_hub_playwright(make_target: str, marker: str) -> None:
     output = _successful_dry_run(make_target, f"m={marker}")
@@ -566,6 +571,32 @@ def test_ui_marker_starts_hub_playwright(make_target: str, marker: str) -> None:
     assert lines.index(_hub_playwright_up_line(output)) < lines.index(
         _pytest_exec_line(output)
     )
+
+
+@pytest.mark.parametrize(
+    "make_target", ["test-integration", "test-integration-parallel"]
+)
+def test_integration_suites_exclude_the_admin_webhooks_ui_marker(
+    make_target: str,
+) -> None:
+    output = _successful_dry_run(make_target)
+    assert "not admin_webhooks_ui" in _pytest_exec_line(output)
+
+
+@pytest.mark.parametrize(
+    "make_target",
+    [
+        "test-functional",
+        "test-functional-built",
+        "test-ui-parallel",
+        "test-ui-parallel-built",
+    ],
+)
+def test_ui_suites_include_the_admin_webhooks_ui_marker(make_target: str) -> None:
+    output = _successful_dry_run(make_target)
+    pytest_line = _pytest_exec_line(output)
+    assert "or admin_webhooks_ui" in pytest_line
+    assert "not admin_webhooks_ui" not in pytest_line
 
 
 @pytest.mark.parametrize("make_target", ["test-marker", "test-marker-parallel"])

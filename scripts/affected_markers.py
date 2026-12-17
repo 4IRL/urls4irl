@@ -111,7 +111,7 @@ _TAGS: tuple[str, ...] = ("tags", "tags_ui", "mobile_ui", "trash")
 _SEARCH: tuple[str, ...] = ("urls", "search_ui")
 _USERS: tuple[str, ...] = ("account_and_support", "settings_ui")
 _CONTACT: tuple[str, ...] = ("account_and_support",)
-_ADMIN: tuple[str, ...] = ("admin", "admin_ui")
+_ADMIN: tuple[str, ...] = ("admin", "admin_ui", "admin_webhooks_ui")
 _METRICS: tuple[str, ...] = ("cli", "metrics_ui")
 _SYSTEM: tuple[str, ...] = ("cli",)
 _API_V1: tuple[str, ...] = ("mobile_api",)
@@ -321,6 +321,7 @@ HOST_STATIC_GLOBS: tuple[str, ...] = (
 # UI test directories -> the markers their files carry. Five host mobile-only
 # files marked just `mobile_ui`; urls_ui hosts create_/update_urls_ui files.
 _ADMIN_UI_DIR: tuple[str, ...] = ("admin_ui",)
+_ADMIN_WEBHOOKS_UI_DIR: tuple[str, ...] = ("admin_webhooks_ui",)
 _HOME_UI_DIR: tuple[str, ...] = ("home_ui", "mobile_ui")
 _MEMBERS_UI_DIR: tuple[str, ...] = ("members_ui",)
 _METRICS_UI_DIR: tuple[str, ...] = ("metrics_ui",)
@@ -388,7 +389,7 @@ PATH_MARKERS: tuple[MarkerRow, ...] = (
     ),
     (
         "tests/functional/metrics_ui/playwright_utils.py",
-        _union(_METRICS_UI_DIR, _ADMIN_UI_DIR),
+        _union(_METRICS_UI_DIR, _ADMIN_UI_DIR, _ADMIN_WEBHOOKS_UI_DIR),
     ),
     (
         "tests/functional/search_ui/playwright_utils.py",
@@ -407,6 +408,7 @@ PATH_MARKERS: tuple[MarkerRow, ...] = (
         _union(_UTUBS_UI_DIR, _HOME_UI_DIR, _TAGS_UI_DIR, _URLS_UI_DIR),
     ),
     ("tests/functional/admin_ui/*", _ADMIN_UI_DIR),
+    ("tests/functional/admin_webhooks_ui/*", _ADMIN_WEBHOOKS_UI_DIR),
     ("tests/functional/home_ui/*", _HOME_UI_DIR),
     ("tests/functional/members_ui/*", _MEMBERS_UI_DIR),
     ("tests/functional/metrics_ui/*", _METRICS_UI_DIR),
@@ -527,8 +529,8 @@ PATH_MARKERS: tuple[MarkerRow, ...] = (
     ("frontend/admin/render-*", _METRICS_UI_DIR),
     ("frontend/admin/*-card.ts", _METRICS_UI_DIR),
     ("frontend/admin-metrics.ts", _METRICS_UI_DIR),
-    ("frontend/admin/*", _ADMIN_UI_DIR),
-    ("frontend/admin.ts", _ADMIN_UI_DIR),
+    ("frontend/admin/*", _union(_ADMIN_UI_DIR, _ADMIN_WEBHOOKS_UI_DIR)),
+    ("frontend/admin.ts", _union(_ADMIN_UI_DIR, _ADMIN_WEBHOOKS_UI_DIR)),
     ("frontend/home/urls/tags/*", _union(_TAGS_UI_DIR, _URLS_UI_DIR)),
     ("frontend/home/urls/*", _URLS_UI_DIR),
     ("frontend/home/tags/*", _TAGS_UI_DIR),
@@ -561,7 +563,10 @@ PATH_MARKERS: tuple[MarkerRow, ...] = (
         _union(_URLS_UI_DIR, _TAGS_UI_DIR, _MEMBERS_UI_DIR, _UTUBS_UI_DIR),
     ),
     ("frontend/styles/home/*", _HOME_DECKS_UI),
-    ("frontend/styles/admin/*", _union(_ADMIN_UI_DIR, _METRICS_UI_DIR)),
+    (
+        "frontend/styles/admin/*",
+        _union(_ADMIN_UI_DIR, _ADMIN_WEBHOOKS_UI_DIR, _METRICS_UI_DIR),
+    ),
     ("frontend/styles/settings/*", _SETTINGS_UI_DIR),
     ("frontend/styles/splash.css", _SPLASH_UI_DIR),
     ("frontend/styles/privacy-terms.css", ("splash_ui",)),
@@ -577,6 +582,7 @@ PATH_MARKERS: tuple[MarkerRow, ...] = (
     ("scripts/purge_short_links.py", ("unit", "short_links")),
     ("scripts/purge_invite_links.py", ("unit", "invite_links")),
     ("scripts/notifs_hub.py", ("unit",)),
+    ("backend/utils/notifs_hub_credentials.py", ("unit", "admin")),
     ("scripts/notifs_ops_tally.py", ("unit",)),
     ("scripts/*.py", ("unit",)),
     ("scripts/*.sh", ("unit", "admin")),

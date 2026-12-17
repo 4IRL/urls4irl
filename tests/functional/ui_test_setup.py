@@ -50,6 +50,12 @@ BROWSER_UNSAFE_PORTS = frozenset(
 )
 
 
+# The live server app per port. `run_app` builds its own Flask app (its config is a
+# copy of the config class), so a test that must change what the *served* app sees
+# (e.g. point it at the in-process notifs hub stub) looks it up here.
+RUNNING_APPS: dict[int, Flask] = {}
+
+
 def run_app(port: int, show_flask_logs: bool, config: Optional[ConfigTestUI] = None):
     """
     Runs app
@@ -58,6 +64,7 @@ def run_app(port: int, show_flask_logs: bool, config: Optional[ConfigTestUI] = N
         config = ConfigTestUI()
     app_for_test = create_app(config, show_test_logs=show_flask_logs)  # type: ignore
     assert app_for_test is not None
+    RUNNING_APPS[port] = app_for_test
     if not show_flask_logs:
         hide_logs_for_app(app_for_test)
 
