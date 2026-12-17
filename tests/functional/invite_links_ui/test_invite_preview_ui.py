@@ -591,6 +591,12 @@ def test_no_js_fallback_keeps_last_card_and_footer_reachable(
     THEN body padding-bottom is the 9rem fallback and the last card and footer links
          still end above the bar
     """
+    if provide_app.config.get("VITE_DEV_SERVER", False):
+        # The Vite dev server delivers invite.css through invite.ts, so with JS off
+        # there is no stylesheet at all; the static fallback only exists in the built CSS.
+        pytest.skip(
+            "no-JS CSS fallback needs the built stylesheet, not the Vite dev server"
+        )
     base_url = current_base_url(page=page)
     url = _seed_preview(app=provide_app, page_url_base=base_url)
     with _visitor_page(
