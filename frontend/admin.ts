@@ -13,6 +13,7 @@ import { initClickableRows } from "./admin/clickable-rows.js";
 import { initHealthMonitor } from "./admin/health-monitor.js";
 import { initAdminNavKeyboard } from "./admin/nav-keyboard.js";
 import { initUserSearch } from "./admin/user-search.js";
+import { initWebhooks } from "./admin/webhooks.js";
 
 registerJQueryPlugins();
 setupCSRF();
@@ -27,4 +28,5 @@ $(document).ready(() => {
   initAuditLog();
   initAdminActions();
   initClickableRows();
+  initWebhooks();
 });

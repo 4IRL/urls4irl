@@ -24,7 +24,10 @@ from backend.utils.oauth_config import (
     should_register_google_oauth,
 )
 from backend.utils.strings.admin_metrics_strs import ADMIN_METRICS_STRINGS
-from backend.utils.strings.admin_portal_strs import ADMIN_ACTION_STRINGS
+from backend.utils.strings.admin_portal_strs import (
+    ADMIN_ACTION_STRINGS,
+    WEBHOOK_CLIENT_STRINGS,
+)
 from backend.utils.strings.form_strs import MAY_HAVE_ALREADY_BEEN_DELETED
 from backend.utils.strings.invite_link_strs import INVITE_LINK_PANEL
 from backend.utils.strings.json_strs import NOT_AUTHORIZED
@@ -2343,6 +2346,7 @@ def generate_strings_js() -> dict[str, str]:
         "ADMIN_ACTION_SUBMIT_DEFAULT": CONSTANTS.STRINGS.ADMIN_ACTION_SUBMIT_DEFAULT,
         "ADMIN_ACTION_DISMISS": CONSTANTS.STRINGS.ADMIN_ACTION_DISMISS,
         "ADMIN_ACTION_SUCCESS_DEFAULT": CONSTANTS.STRINGS.ADMIN_ACTION_SUCCESS_DEFAULT,
+        **WEBHOOK_CLIENT_STRINGS,
         # Splash strings
         "FORGOT_YOUR_PASSWORD": CONSTANTS.STRINGS.FORGOT_YOUR_PASSWORD,
         "LOGIN_TITLE": CONSTANTS.STRINGS.LOGIN_TITLE,

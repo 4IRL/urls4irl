@@ -132,6 +132,9 @@ const appConfig = {
     adminMetricFlowUpdate: "/admin/metrics/flows/-1",
     adminMetricFlowCatalog: "/admin/metrics/flows/catalog",
     adminMetricFlowPreview: "/admin/metrics/flows/preview",
+    adminWebhookState: "/admin/webhooks/state",
+    adminWebhookReplace: "/admin/webhooks/replace",
+    adminWebhookTest: "/admin/webhooks/test",
   },
   constants: {
     UTUBS_MIN_NAME_LENGTH: 1,
@@ -271,6 +274,47 @@ const appConfig = {
     ADMIN_ACTION_SUBMIT_DEFAULT: "Confirm",
     ADMIN_ACTION_DISMISS: "Cancel",
     ADMIN_ACTION_SUCCESS_DEFAULT: "Action completed.",
+    WEBHOOK_STATE_NOT_SET_UP: "Not set up",
+    WEBHOOK_STATE_ACTIVE: "Active",
+    WEBHOOK_STATE_DISABLED: "Disabled",
+    WEBHOOK_STATE_UNKNOWN: "Unknown",
+    WEBHOOK_UNKNOWN_HINT:
+      "This destination's state could not be read; try again later",
+    WEBHOOK_HAS_URL_LABEL: "Discord webhook",
+    WEBHOOK_NOT_SET_UP_NOTE: "No webhook has been added yet.",
+    WEBHOOK_UNDELIVERED_NOTE:
+      "Messages sent while a destination has no webhook are kept for 7 days and then marked failed.",
+    WEBHOOK_DISABLED_PENDING_NOTE:
+      "This destination is disabled and has no webhook. Adding one enables it.",
+    WEBHOOK_LOCKED_NOTE:
+      "An operator disabled this destination. It cannot be changed or tested from here.",
+    WEBHOOK_LOCKED_HINT:
+      "Locked: the app cannot change a destination the operator disabled.",
+    WEBHOOK_LOCKED_BADGE: "Locked",
+    WEBHOOK_DISABLED_NOTE:
+      "This destination is disabled. Replacing the webhook turns it back on.",
+    WEBHOOK_DISABLED_REASON: "Reason: {reason}",
+    WEBHOOK_TEST_HINT: "Test is available once the destination is active",
+    WEBHOOK_LAST_CHANGED: "Last changed by {by} at {at}",
+    WEBHOOK_URL_LABEL_NEW: "Discord webhook URL",
+    WEBHOOK_URL_LABEL_REPLACE: "Replace Discord webhook URL",
+    WEBHOOK_SAVE_LABEL: "Save",
+    WEBHOOK_REPLACE_LABEL: "Replace",
+    WEBHOOK_SAVE_AND_ENABLE_LABEL: "Save and enable",
+    WEBHOOK_REPLACE_AND_ENABLE_LABEL: "Replace and enable",
+    WEBHOOK_SAVING: "Saving...",
+    WEBHOOK_SENDING_TEST: "Sending test...",
+    WEBHOOK_CHECKING: "Checking...",
+    WEBHOOK_DEAD_RECHECK_NOTE:
+      "The hub is still updating this destination; checking again...",
+    WEBHOOK_HUB_DOWN_RESULT:
+      "Could not reach the notification hub. What you typed was kept; try again.",
+    WEBHOOK_EMPTY_INPUT: "Enter a webhook URL.",
+    WEBHOOK_LOCKED_RESULT:
+      "This destination was disabled by an operator. It cannot be changed here.",
+    WEBHOOK_REFRESH_FAILED:
+      "Could not refresh this destination. Reload the page to see its state.",
+    WEBHOOK_BADGE_HIDDEN_TEXT: "({count} not set up)",
     COOKIE_BANNER_SEEN: "cookie_banner_seen=true",
     EDIT_URL_TITLE_TOOLTIP: "Edit URL title",
     COPY_URL_TOOLTIP: "Copy URL",
