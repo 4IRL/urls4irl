@@ -112,6 +112,9 @@ export interface AdminRoutes {
   adminMetricFlowUpdate: string | undefined;
   adminMetricFlowCatalog: string | undefined;
   adminMetricFlowPreview: string | undefined;
+  adminWebhookState: string | undefined;
+  adminWebhookReplace: string | undefined;
+  adminWebhookTest: string | undefined;
 }
 
 export interface MemberRoles {
@@ -338,6 +341,9 @@ export const APP_CONFIG: AppConfig = Object.freeze({
     adminMetricFlowUpdate: rawConfig.routes.adminMetricFlowUpdate,
     adminMetricFlowCatalog: rawConfig.routes.adminMetricFlowCatalog,
     adminMetricFlowPreview: rawConfig.routes.adminMetricFlowPreview,
+    adminWebhookState: rawConfig.routes.adminWebhookState,
+    adminWebhookReplace: rawConfig.routes.adminWebhookReplace,
+    adminWebhookTest: rawConfig.routes.adminWebhookTest,
   }),
   constants: Object.freeze(rawConfig.constants),
   strings: Object.freeze(rawConfig.strings),
