@@ -272,6 +272,124 @@ class ADMIN_PORTAL_STRINGS:
     )
     ACCOUNT_UNLINK_SUBMIT: str = "Unlink"
     ACCOUNT_UNLINK_NA: str = "Last login method — cannot unlink."
+    # Webhooks screen (the card states, labels, notes, hints and results are
+    # also bridged to webhooks.ts; WEBHOOK_HUB_BANNER, TITLE/SUBTITLE, nav,
+    # destination line, placeholder, send-test/try-again/replace-anyway/reload
+    # labels and stale heading/body stay Jinja-only)
+    NAV_WEBHOOKS: str = "Webhooks"
+    WEBHOOKS_TITLE: str = "Webhooks"
+    WEBHOOKS_SUBTITLE: str = (
+        "Discord webhooks for the contact form and activity feed, held by the "
+        "notification hub."
+    )
+    WEBHOOK_STATE_NOT_SET_UP: str = "Not set up"
+    WEBHOOK_STATE_ACTIVE: str = "Active"
+    WEBHOOK_STATE_DISABLED: str = "Disabled"
+    WEBHOOK_STATE_UNKNOWN: str = "Unknown"
+    WEBHOOK_UNKNOWN_HINT: str = (
+        "This destination's state could not be read; try again later"
+    )
+    WEBHOOK_HAS_URL_LABEL: str = "Discord webhook"
+    WEBHOOK_NOT_SET_UP_NOTE: str = "No webhook has been added yet."
+    WEBHOOK_UNDELIVERED_NOTE: str = (
+        "Messages sent while a destination has no webhook are kept for 7 days "
+        "and then marked failed."
+    )
+    WEBHOOK_DISABLED_PENDING_NOTE: str = (
+        "This destination is disabled and has no webhook. Adding one enables it."
+    )
+    WEBHOOK_LOCKED_NOTE: str = (
+        "An operator disabled this destination. It cannot be changed or tested "
+        "from here."
+    )
+    WEBHOOK_LOCKED_HINT: str = (
+        "Locked: the app cannot change a destination the operator disabled."
+    )
+    WEBHOOK_TRY_AGAIN_LABEL: str = "Try again"
+    WEBHOOK_REPLACE_ANYWAY_LABEL: str = "Replace anyway"
+    WEBHOOK_SAVING: str = "Saving..."
+    WEBHOOK_SENDING_TEST: str = "Sending test..."
+    WEBHOOK_CHECKING: str = "Checking..."
+    WEBHOOK_DEAD_RECHECK_NOTE: str = (
+        "The hub is still updating this destination; checking again..."
+    )
+    WEBHOOK_HUB_DOWN_RESULT: str = (
+        "Could not reach the notification hub. What you typed was kept; try again."
+    )
+    WEBHOOK_EMPTY_INPUT: str = "Enter a webhook URL."
+    WEBHOOK_LOCKED_RESULT: str = (
+        "This destination was disabled by an operator. It cannot be changed here."
+    )
+    WEBHOOK_REFRESH_FAILED: str = (
+        "Could not refresh this destination. Reload the page to see its state."
+    )
+    WEBHOOK_BADGE_HIDDEN_TEXT: str = "({count} not set up)"
+    # Page template (Jinja-only)
+    WEBHOOK_HUB_BANNER: str = (
+        "Could not reach the notification hub, so webhook states are unknown."
+    )
+    WEBHOOK_DESTINATION_LINE: str = "Destination"
+    WEBHOOK_LAST_CHANGED: str = "Last changed by {by} at {at}"
+    WEBHOOK_URL_LABEL_NEW: str = "Discord webhook URL"
+    WEBHOOK_URL_LABEL_REPLACE: str = "Replace Discord webhook URL"
+    WEBHOOK_URL_PLACEHOLDER: str = "https://discord.com/api/webhooks/..."
+    WEBHOOK_SAVE_LABEL: str = "Save"
+    WEBHOOK_REPLACE_LABEL: str = "Replace"
+    WEBHOOK_SAVE_AND_ENABLE_LABEL: str = "Save and enable"
+    WEBHOOK_REPLACE_AND_ENABLE_LABEL: str = "Replace and enable"
+    WEBHOOK_SEND_TEST_LABEL: str = "Send test"
+    WEBHOOK_TEST_HINT: str = "Test is available once the destination is active"
+    WEBHOOK_LOCKED_BADGE: str = "Locked"
+    WEBHOOK_DISABLED_NOTE: str = (
+        "This destination is disabled. Replacing the webhook turns it back on."
+    )
+    WEBHOOK_DISABLED_REASON: str = "Reason: {reason}"
+    WEBHOOK_STALE_HEADING: str = "Changed since you opened this page."
+    WEBHOOK_STALE_BODY: str = (
+        "Saving now would overwrite that change. Reload to see the latest, or "
+        "replace it anyway."
+    )
+    WEBHOOK_RELOAD_DISCARD_LABEL: str = "Reload (discard what I typed)"
+
+
+# Strings webhooks.ts reads through ``APP_CONFIG.strings`` (key -> text), spread
+# into ``generate_strings_js()``. The Jinja page renders the same constants, so a
+# server-rendered card and a client re-render always read identically.
+WEBHOOK_CLIENT_STRINGS: dict[str, str] = {
+    "WEBHOOK_STATE_NOT_SET_UP": ADMIN_PORTAL_STRINGS.WEBHOOK_STATE_NOT_SET_UP,
+    "WEBHOOK_STATE_ACTIVE": ADMIN_PORTAL_STRINGS.WEBHOOK_STATE_ACTIVE,
+    "WEBHOOK_STATE_DISABLED": ADMIN_PORTAL_STRINGS.WEBHOOK_STATE_DISABLED,
+    "WEBHOOK_STATE_UNKNOWN": ADMIN_PORTAL_STRINGS.WEBHOOK_STATE_UNKNOWN,
+    "WEBHOOK_UNKNOWN_HINT": ADMIN_PORTAL_STRINGS.WEBHOOK_UNKNOWN_HINT,
+    "WEBHOOK_HAS_URL_LABEL": ADMIN_PORTAL_STRINGS.WEBHOOK_HAS_URL_LABEL,
+    "WEBHOOK_NOT_SET_UP_NOTE": ADMIN_PORTAL_STRINGS.WEBHOOK_NOT_SET_UP_NOTE,
+    "WEBHOOK_UNDELIVERED_NOTE": ADMIN_PORTAL_STRINGS.WEBHOOK_UNDELIVERED_NOTE,
+    "WEBHOOK_DISABLED_PENDING_NOTE": ADMIN_PORTAL_STRINGS.WEBHOOK_DISABLED_PENDING_NOTE,
+    "WEBHOOK_LOCKED_NOTE": ADMIN_PORTAL_STRINGS.WEBHOOK_LOCKED_NOTE,
+    "WEBHOOK_LOCKED_HINT": ADMIN_PORTAL_STRINGS.WEBHOOK_LOCKED_HINT,
+    "WEBHOOK_LOCKED_BADGE": ADMIN_PORTAL_STRINGS.WEBHOOK_LOCKED_BADGE,
+    "WEBHOOK_DISABLED_NOTE": ADMIN_PORTAL_STRINGS.WEBHOOK_DISABLED_NOTE,
+    "WEBHOOK_DISABLED_REASON": ADMIN_PORTAL_STRINGS.WEBHOOK_DISABLED_REASON,
+    "WEBHOOK_TEST_HINT": ADMIN_PORTAL_STRINGS.WEBHOOK_TEST_HINT,
+    "WEBHOOK_LAST_CHANGED": ADMIN_PORTAL_STRINGS.WEBHOOK_LAST_CHANGED,
+    "WEBHOOK_URL_LABEL_NEW": ADMIN_PORTAL_STRINGS.WEBHOOK_URL_LABEL_NEW,
+    "WEBHOOK_URL_LABEL_REPLACE": ADMIN_PORTAL_STRINGS.WEBHOOK_URL_LABEL_REPLACE,
+    "WEBHOOK_SAVE_LABEL": ADMIN_PORTAL_STRINGS.WEBHOOK_SAVE_LABEL,
+    "WEBHOOK_REPLACE_LABEL": ADMIN_PORTAL_STRINGS.WEBHOOK_REPLACE_LABEL,
+    "WEBHOOK_SAVE_AND_ENABLE_LABEL": ADMIN_PORTAL_STRINGS.WEBHOOK_SAVE_AND_ENABLE_LABEL,
+    "WEBHOOK_REPLACE_AND_ENABLE_LABEL": (
+        ADMIN_PORTAL_STRINGS.WEBHOOK_REPLACE_AND_ENABLE_LABEL
+    ),
+    "WEBHOOK_SAVING": ADMIN_PORTAL_STRINGS.WEBHOOK_SAVING,
+    "WEBHOOK_SENDING_TEST": ADMIN_PORTAL_STRINGS.WEBHOOK_SENDING_TEST,
+    "WEBHOOK_CHECKING": ADMIN_PORTAL_STRINGS.WEBHOOK_CHECKING,
+    "WEBHOOK_DEAD_RECHECK_NOTE": ADMIN_PORTAL_STRINGS.WEBHOOK_DEAD_RECHECK_NOTE,
+    "WEBHOOK_HUB_DOWN_RESULT": ADMIN_PORTAL_STRINGS.WEBHOOK_HUB_DOWN_RESULT,
+    "WEBHOOK_EMPTY_INPUT": ADMIN_PORTAL_STRINGS.WEBHOOK_EMPTY_INPUT,
+    "WEBHOOK_LOCKED_RESULT": ADMIN_PORTAL_STRINGS.WEBHOOK_LOCKED_RESULT,
+    "WEBHOOK_REFRESH_FAILED": ADMIN_PORTAL_STRINGS.WEBHOOK_REFRESH_FAILED,
+    "WEBHOOK_BADGE_HIDDEN_TEXT": ADMIN_PORTAL_STRINGS.WEBHOOK_BADGE_HIDDEN_TEXT,
+}
 
 
 class ADMIN_ACTION_STRINGS:
@@ -387,6 +505,37 @@ class ADMIN_ACTION_STRINGS:
     METRIC_FLOW_INVALID: str = "The flow has errors."
     METRIC_FLOW_INVALID_ID: str = "Unknown flow id."
     METRIC_FLOW_DELETED: str = "Flow deleted."
+    # Webhooks screen backend response messages (curated; never hub text)
+    WEBHOOK_REPLACE_SUCCESS: str = "Webhook saved."
+    WEBHOOK_INVALID_URL: str = "That is not a valid Discord webhook URL."
+    WEBHOOK_INVALID_URL_SSRF: str = (
+        "That webhook URL does not resolve to a public address."
+    )
+    WEBHOOK_HUB_UNAVAILABLE: str = (
+        "The notification hub is unavailable right now. Try again later."
+    )
+    WEBHOOK_HUB_ERROR: str = "The notification hub could not complete the request."
+    WEBHOOK_OPERATOR_LOCKED: str = (
+        "This destination was disabled by an operator. It cannot be changed here."
+    )
+    WEBHOOK_CHANGED_SINCE_LOAD: str = (
+        "This destination was changed since you loaded the page."
+    )
+    WEBHOOK_NOT_SET_UP: str = "This destination has no webhook yet. Add one first."
+    WEBHOOK_DISABLED: str = (
+        "This destination is disabled. Replace the webhook to enable it."
+    )
+    WEBHOOK_TEST_DELIVERED: str = "Test message delivered (Discord answered {status})."
+    WEBHOOK_TEST_DELIVERED_NO_STATUS: str = "Test message delivered."
+    WEBHOOK_TEST_QUEUED: str = "Test message queued. Delivery is still in progress."
+    WEBHOOK_TEST_DEAD: str = (
+        "Test message failed (Discord answered {status}). "
+        "The destination may be disabled shortly."
+    )
+    WEBHOOK_TEST_DEAD_NO_STATUS: str = (
+        "Test message failed. The destination may be disabled shortly."
+    )
+    WEBHOOK_TEST_NONE: str = "Test message sent, but no delivery was reported."
 
 
 class ADMIN_AUDIT_ACTIONS:
@@ -431,3 +580,7 @@ class ADMIN_AUDIT_ACTIONS:
     METRIC_FLOW_CREATE: str = "admin.metric_flow.create"
     METRIC_FLOW_UPDATE: str = "admin.metric_flow.update"
     METRIC_FLOW_DELETE: str = "admin.metric_flow.delete"
+    # Webhooks screen actions (metadata never carries the webhook URL)
+    WEBHOOKS_VIEW: str = "admin.webhooks.view"
+    WEBHOOKS_REPLACE: str = "admin.webhooks.replace"
+    WEBHOOKS_TEST: str = "admin.webhooks.test"

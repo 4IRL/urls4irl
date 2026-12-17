@@ -16,6 +16,13 @@ class AdminActionErrorCodes(IntEnum):
     LAST_CREDENTIAL_FORBIDDEN = 9
     TARGET_ERASED = 10
     METRIC_FLOW_LIMIT_REACHED = 11
+    WEBHOOK_INVALID_URL = 12
+    WEBHOOK_HUB_UNAVAILABLE = 13
+    WEBHOOK_HUB_ERROR = 14
+    WEBHOOK_OPERATOR_LOCKED = 15
+    WEBHOOK_CHANGED_SINCE_LOAD = 16
+    WEBHOOK_NOT_SET_UP = 17
+    WEBHOOK_DISABLED = 18
 
 
 # Key for the transaction-scoped Postgres advisory lock (`pg_advisory_xact_lock`)
