@@ -40,7 +40,8 @@
 }
 
 .admin-nav-link {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
     background-color: transparent;
     border: 0;
     padding: 8px 16px;
@@ -69,7 +70,23 @@
     outline-offset: 2px;
 }
 
-/* On phones the six links overflow the viewport. Contain the overflow to the
+/* Count badge on a nav link (e.g. destinations still missing a webhook URL). */
+.admin-nav-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    margin-left: 6px;
+    border-radius: 999px;
+    background-color: var(--editURLColor);
+    color: var(--panelBackgroundColor);
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
+/* On phones the nav links overflow the viewport. Contain the overflow to the
    nav chip (horizontal scroll within its own width) instead of letting the
    page overscroll horizontally. Desktop keeps the fit-content single row. */
 @media (max-width: 575.98px) {
@@ -321,6 +338,11 @@
     border: 1px solid var(--borderColor);
 }
 
+.admin-status-badge.status-pending {
+    color: var(--editURLColor);
+    border: 1px solid var(--editURLColor);
+}
+
 .admin-health-captured {
     margin: 0;
     font-size: 0.8rem;
@@ -521,6 +543,37 @@ details.admin-db-json > pre {
     outline-offset: 2px;
 }
 
+.admin-action-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.admin-action-btn:disabled:hover {
+    border-color: var(--borderColor);
+}
+
+.admin-action-btn[hidden] {
+    display: none;
+}
+
+.admin-action-btn--ghost {
+    color: var(--cardURLTextColor);
+}
+
+/* Touch-sized action button: 44px minimum height; shares a row evenly on phones. */
+.admin-action-btn--touch {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+}
+
+@media (max-width: 575.98px) {
+    .admin-action-btn--touch {
+        flex: 1 1 0;
+    }
+}
+
 .admin-action-btn--danger {
     color: #e05260;
 }
@@ -587,6 +640,182 @@ details.admin-db-json > pre {
 .admin-action-inline-result.is-error {
     border-color: #e05260;
     color: #e05260;
+}
+
+.admin-action-inline-result.is-neutral {
+    border-color: var(--borderColor);
+    color: var(--cardURLTextColor);
+}
+
+/* An empty live region collapses visually but stays in the accessibility tree
+   (never display:none / hidden), so a later message is still announced. */
+.admin-action-inline-result:empty {
+    border: 0;
+    padding: 0;
+    margin: 0;
+}
+
+/* A follow-up note sits in its own span after the result message, so the
+   message's text node is never rewritten. */
+.admin-webhook-result-note {
+    margin-left: 0.4em;
+}
+
+/* Result regions and warnings take programmatic focus (tabindex="-1"). */
+.admin-action-inline-result:focus-visible,
+.admin-stale-warning:focus-visible {
+    outline: 2px solid var(--deckSelectionGreen);
+    outline-offset: 2px;
+}
+
+/* ---- Webhooks page ------------------------------------------------------ */
+
+.admin-banner {
+    margin-top: 14px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    background-color: var(--cardBackgroundColor);
+    border: 1px solid var(--borderColor);
+    color: var(--UTubDescriptionColor);
+}
+
+.admin-banner.is-error {
+    border-color: #e05260;
+    color: #e05260;
+}
+
+.admin-banner a {
+    color: var(--UTubDescriptionColor);
+}
+
+.admin-webhook-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 14px;
+    margin-top: 12px;
+}
+
+@media (max-width: 575.98px) {
+    .admin-webhook-cards {
+        grid-template-columns: 1fr;
+    }
+}
+
+.admin-webhook-card {
+    gap: 10px;
+}
+
+.admin-webhook-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.admin-webhook-card-head h3 {
+    margin: 0;
+}
+
+.admin-webhook-card .admin-ops-card-desc {
+    margin: 0;
+    font-size: 0.85rem;
+}
+
+.admin-webhook-card .admin-ops-card-desc code {
+    color: var(--UTubDescriptionColor);
+    font-size: 0.82rem;
+}
+
+.admin-webhook-note {
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 0.82rem;
+    background-color: var(--cardBackgroundColor);
+    border: 1px solid var(--borderColor);
+    color: var(--cardURLTextColor);
+}
+
+.admin-webhook-meta {
+    margin: 0;
+    font-size: 0.82rem;
+    color: var(--cardURLTextColor);
+}
+
+.admin-webhook-meta[hidden] {
+    display: none;
+}
+
+.admin-webhook-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.admin-webhook-field label {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 0.85rem;
+    color: var(--cardURLTextColor);
+}
+
+.admin-webhook-url-input {
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 1rem;
+    border: 1px solid var(--borderColor);
+    border-radius: 8px;
+    background-color: var(--defaultPageBackgroundColor);
+    color: var(--UTubDescriptionColor);
+}
+
+.admin-webhook-url-input:focus {
+    border-color: var(--splashGreen);
+}
+
+.admin-webhook-url-input:focus-visible {
+    outline: 2px solid var(--deckSelectionGreen);
+    outline-offset: 2px;
+}
+
+.admin-webhook-url-input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.admin-webhook-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.admin-webhook-actions .admin-action-btn {
+    align-self: auto;
+    margin-top: 0;
+}
+
+.admin-stale-warning {
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    background-color: var(--cardBackgroundColor);
+    border: 1px solid var(--editURLColor);
+    color: var(--UTubDescriptionColor);
+}
+
+.admin-stale-warning[hidden] {
+    display: none;
+}
+
+.admin-stale-warning p {
+    margin: 0 0 8px;
+}
+
+.admin-stale-warning strong {
+    color: var(--editURLColor);
 }
 
 /* ---- Content-moderation controls --------------------------------------- */

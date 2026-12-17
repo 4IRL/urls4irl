@@ -1,0 +1,124 @@
+{% extends "admin_portal/base.html" %}
+{% set active_nav = 'webhooks' %}
+{% block admin_content %}
+{% set chip_classes = {'not_set_up': 'status-pending', 'active': 'status-up', 'disabled': 'status-down', 'unknown': 'status-neutral'} %}
+{% set chip_labels = {'not_set_up': ADMIN_PORTAL_STRINGS.WEBHOOK_STATE_NOT_SET_UP, 'active': ADMIN_PORTAL_STRINGS.WEBHOOK_STATE_ACTIVE, 'disabled': ADMIN_PORTAL_STRINGS.WEBHOOK_STATE_DISABLED, 'unknown': ADMIN_PORTAL_STRINGS.WEBHOOK_STATE_UNKNOWN} %}
+<header id="AdminWebhooksHeader" class="admin-page-header">
+    <h1 id="AdminWebhooksTitle">{{ ADMIN_PORTAL_STRINGS.WEBHOOKS_TITLE }}</h1>
+    <p id="AdminWebhooksSubtitle">{{ ADMIN_PORTAL_STRINGS.WEBHOOKS_SUBTITLE }}</p>
+</header>
+{% if not hub_readable %}
+<div id="AdminWebhooksBanner" class="admin-banner is-error" role="alert">
+    {{ ADMIN_PORTAL_STRINGS.WEBHOOK_HUB_BANNER }}
+    <a id="AdminWebhooksBannerRetry" href="{{ url_for('admin.admin_webhooks') }}">{{ ADMIN_PORTAL_STRINGS.WEBHOOK_TRY_AGAIN_LABEL }}</a>
+</div>
+{% endif %}
+<div id="AdminWebhooks" class="admin-webhook-cards">
+    {% for card in cards %}
+    {% set view = card.view %}
+    {% set name = view.name %}
+    {% set state = view.display_state %}
+    {% set is_unknown = state == 'unknown' %}
+    {% set is_locked = view.locked and not is_unknown %}
+    {% set show_test_hint = not view.can_test and not is_locked and not is_unknown %}
+    {% set hint_id = 'AdminWebhookHint-' ~ name %}
+    {% set describedby = hint_id if (is_locked or show_test_hint or is_unknown) else none %}
+    {% if is_unknown %}
+        {% set pending_attr = 'unknown' %}
+    {% else %}
+        {% set pending_attr = 'true' if view.pending else 'false' %}
+    {% endif %}
+    {% if state == 'not_set_up' or (state == 'disabled' and view.pending and not view.locked) %}
+        {% set submit_label = ADMIN_PORTAL_STRINGS.WEBHOOK_SAVE_AND_ENABLE_LABEL if state == 'disabled' else ADMIN_PORTAL_STRINGS.WEBHOOK_SAVE_LABEL %}
+    {% elif state == 'disabled' and not view.locked %}
+        {% set submit_label = ADMIN_PORTAL_STRINGS.WEBHOOK_REPLACE_AND_ENABLE_LABEL %}
+    {% elif is_unknown and view.pending %}
+        {% set submit_label = ADMIN_PORTAL_STRINGS.WEBHOOK_SAVE_LABEL %}
+    {% else %}
+        {% set submit_label = ADMIN_PORTAL_STRINGS.WEBHOOK_REPLACE_LABEL %}
+    {% endif %}
+    <section id="AdminWebhookCard-{{ name }}"
+             class="admin-ops-card admin-webhook-card"
+             aria-labelledby="AdminWebhookTitle-{{ name }}"
+             data-destination="{{ name }}"
+             data-display-state="{{ state }}"
+             data-last-changed-at="{{ view.last_changed_at if (view.last_changed_at and view.last_changed_by) else '' }}"
+             data-pending="{{ pending_attr }}">
+        <div class="admin-webhook-card-head">
+            <h3 id="AdminWebhookTitle-{{ name }}">{{ view.label }}</h3>
+            <span class="admin-webhook-chips">
+                <span class="admin-status-badge admin-webhook-chip {{ chip_classes[state] }}">{{ chip_labels[state] }}</span>
+                {% if is_locked %}<span class="admin-locked-badge">{{ ADMIN_PORTAL_STRINGS.WEBHOOK_LOCKED_BADGE }}</span>{% endif %}
+            </span>
+        </div>
+        <p class="admin-ops-card-desc">{{ ADMIN_PORTAL_STRINGS.WEBHOOK_DESTINATION_LINE }} <code>{{ name }}</code></p>
+        {% if state == 'not_set_up' or state == 'disabled' %}
+        <p class="admin-webhook-note">
+            {% if state == 'not_set_up' %}
+                {{ ADMIN_PORTAL_STRINGS.WEBHOOK_NOT_SET_UP_NOTE }} {{ ADMIN_PORTAL_STRINGS.WEBHOOK_UNDELIVERED_NOTE }}
+            {% elif state == 'disabled' and view.locked %}
+                {{ ADMIN_PORTAL_STRINGS.WEBHOOK_LOCKED_NOTE }}
+            {% elif state == 'disabled' and view.pending %}
+                {{ ADMIN_PORTAL_STRINGS.WEBHOOK_DISABLED_PENDING_NOTE }} {{ ADMIN_PORTAL_STRINGS.WEBHOOK_UNDELIVERED_NOTE }}
+            {% elif state == 'disabled' %}
+                {{ ADMIN_PORTAL_STRINGS.WEBHOOK_DISABLED_NOTE }}{% if view.disabled_reason %} {{ ADMIN_PORTAL_STRINGS.WEBHOOK_DISABLED_REASON.format(reason=view.disabled_reason) }}{% endif %}
+            {% endif %}
+        </p>
+        {% endif %}
+        {% if not is_unknown and not view.pending %}
+        <p class="admin-webhook-meta admin-webhook-has-url">{{ ADMIN_PORTAL_STRINGS.WEBHOOK_HAS_URL_LABEL }}</p>
+        {% endif %}
+        {% if view.last_changed_by and card.last_changed_display %}
+        <p class="admin-webhook-meta admin-webhook-last-changed">{{ ADMIN_PORTAL_STRINGS.WEBHOOK_LAST_CHANGED.format(by=view.last_changed_by, at=card.last_changed_display) }}</p>
+        {% endif %}
+        <form id="AdminWebhookForm-{{ name }}" class="admin-webhook-form" novalidate>
+            <div class="admin-webhook-field">
+                <label id="AdminWebhookUrlLabel-{{ name }}" for="AdminWebhookUrl-{{ name }}">{{ ADMIN_PORTAL_STRINGS.WEBHOOK_URL_LABEL_NEW if view.pending else ADMIN_PORTAL_STRINGS.WEBHOOK_URL_LABEL_REPLACE }}</label>
+                <input id="AdminWebhookUrl-{{ name }}"
+                       class="admin-webhook-url-input"
+                       type="url"
+                       autocomplete="off"
+                       autocapitalize="off"
+                       spellcheck="false"
+                       placeholder="{{ ADMIN_PORTAL_STRINGS.WEBHOOK_URL_PLACEHOLDER }}"
+                       {% if describedby and not view.can_replace %}aria-describedby="{{ describedby }}"{% endif %}
+                       {% if not view.can_replace %}disabled{% endif %}>
+            </div>
+            <div class="admin-webhook-actions">
+                <button id="AdminWebhookSave-{{ name }}"
+                        class="admin-action-btn admin-action-btn--touch admin-webhook-save"
+                        type="submit"
+                        {% if describedby and not view.can_replace %}aria-describedby="{{ describedby }}"{% endif %}
+                        {% if not view.can_replace %}disabled{% endif %}>{{ submit_label }}</button>
+                <button id="AdminWebhookTest-{{ name }}"
+                        class="admin-action-btn admin-action-btn--touch admin-webhook-test"
+                        type="button"
+                        {% if describedby and not view.can_test %}aria-describedby="{{ describedby }}"{% endif %}
+                        {% if not view.can_test %}disabled{% endif %}>{{ ADMIN_PORTAL_STRINGS.WEBHOOK_SEND_TEST_LABEL }}</button>
+                <button id="AdminWebhookTryAgain-{{ name }}"
+                        class="admin-action-btn admin-action-btn--touch admin-action-btn--ghost admin-webhook-try-again"
+                        type="button"
+                        {% if not is_unknown %}hidden{% endif %}>{{ ADMIN_PORTAL_STRINGS.WEBHOOK_TRY_AGAIN_LABEL }}</button>
+            </div>
+        </form>
+        <p id="{{ hint_id }}" class="admin-webhook-meta admin-webhook-hint"{% if not (is_locked or show_test_hint or is_unknown) %} hidden{% endif %}>
+            {%- if is_unknown -%}
+                {{ ADMIN_PORTAL_STRINGS.WEBHOOK_UNKNOWN_HINT }}
+            {%- elif is_locked -%}
+                {{ ADMIN_PORTAL_STRINGS.WEBHOOK_LOCKED_HINT }}
+            {%- elif show_test_hint -%}
+                {{ ADMIN_PORTAL_STRINGS.WEBHOOK_TEST_HINT }}
+            {%- endif -%}
+        </p>
+        <p id="AdminWebhookResult-{{ name }}" class="admin-action-inline-result" role="status" aria-live="polite" tabindex="-1"></p>
+        <div id="AdminWebhookStale-{{ name }}" class="admin-stale-warning" role="alert" tabindex="-1" hidden>
+            <p><strong>{{ ADMIN_PORTAL_STRINGS.WEBHOOK_STALE_HEADING }}</strong> <span class="admin-webhook-stale-detail"></span> {{ ADMIN_PORTAL_STRINGS.WEBHOOK_STALE_BODY }}</p>
+            <div class="admin-webhook-actions">
+                <button id="AdminWebhookReload-{{ name }}" class="admin-action-btn admin-action-btn--touch admin-webhook-reload" type="button">{{ ADMIN_PORTAL_STRINGS.WEBHOOK_RELOAD_DISCARD_LABEL }}</button>
+                <button id="AdminWebhookReplaceAnyway-{{ name }}" class="admin-action-btn admin-action-btn--touch admin-action-btn--ghost admin-webhook-replace-anyway" type="button">{{ ADMIN_PORTAL_STRINGS.WEBHOOK_REPLACE_ANYWAY_LABEL }}</button>
+            </div>
+        </div>
+    </section>
+    {% endfor %}
+</div>
+{% endblock %}

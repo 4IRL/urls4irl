@@ -60,6 +60,11 @@ def test_admin_portal_renders_title_and_nav_for_admin(
     expect(nav_system_ops).to_be_visible()
     expect(nav_system_ops).to_have_text(UI_TEST_STRINGS.ADMIN_PORTAL_NAV_SYSTEM_OPS)
 
+    nav_webhooks = wait_then_get_element(page=page, css_selector=APL.NAV_WEBHOOKS)
+    expect(nav_webhooks).to_be_visible()
+    # The link text also contains the pending badge text when one is shown
+    expect(nav_webhooks).to_contain_text(UI_TEST_STRINGS.ADMIN_PORTAL_NAV_WEBHOOKS)
+
     nav_db_browser = wait_then_get_element(page=page, css_selector=APL.NAV_DB_BROWSER)
     expect(nav_db_browser).to_be_visible()
     expect(nav_db_browser).to_have_text(UI_TEST_STRINGS.ADMIN_PORTAL_NAV_DB_BROWSER)

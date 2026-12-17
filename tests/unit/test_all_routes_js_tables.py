@@ -109,6 +109,9 @@ EXPECTED_ADMIN_JS_ROUTE_URLS: dict[str, str] = {
     "adminMetricFlowDelete": "/admin/metrics/flows/-1",
     "adminMetricFlowCatalog": "/admin/metrics/flows/catalog",
     "adminMetricFlowPreview": "/admin/metrics/flows/preview",
+    "adminWebhookState": "/admin/webhooks/state",
+    "adminWebhookReplace": "/admin/webhooks/replace",
+    "adminWebhookTest": "/admin/webhooks/test",
 }
 
 
