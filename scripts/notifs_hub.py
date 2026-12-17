@@ -14,6 +14,9 @@ Contracts:
 - The delivery key and Access credentials are read from ``NOTIFS_KEY_DIR`` on
   every call (never cached), so a key rotated by a deploy is picked up without a
   restart. They never appear in any log line.
+- The credential contract (file names, ``USER_AGENT``, the reader) lives in the
+  stdlib-only leaf ``backend/utils/notifs_hub_credentials.py``, side-loaded by
+  path (shared with the admin client; the workflow image copies it alone).
 - Check order is fixed: ``PRODUCTION`` gate (``skip``), key directory
   (``missing_key``), base URL (``error``).
 - ``PRODUCTION``, ``NOTIFS_BASE_URL`` and ``NOTIFS_KEY_DIR`` resolve from
@@ -50,6 +53,7 @@ CLI: ``python notifs_hub.py ping <check> [--fail]`` always exits 0.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -59,18 +63,42 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from types import ModuleType
 from typing import Any, NamedTuple
 
-APP_ID: str = "urls4irl"
+CREDENTIALS_MODULE_NAME: str = "_notifs_hub_credentials"
+CREDENTIALS_RELATIVE_PATH: str = "backend/utils/notifs_hub_credentials.py"
+
+
+def _load_credentials_module() -> ModuleType:
+    """Side-load the stdlib-only credential leaf shared with the admin client.
+
+    ``backend/__init__.py`` imports Flask, which the workflow venv lacks, so the
+    leaf is loaded by absolute path (``/app/backend/...`` in the image, the repo
+    root in tests). Reuses an already-loaded module so one instance exists.
+    """
+    loaded = sys.modules.get(CREDENTIALS_MODULE_NAME)
+    if loaded is not None:
+        return loaded
+    module_path = Path(__file__).resolve().parent.parent / CREDENTIALS_RELATIVE_PATH
+    spec = importlib.util.spec_from_file_location(CREDENTIALS_MODULE_NAME, module_path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not load spec for {module_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[CREDENTIALS_MODULE_NAME] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+_credentials_module = _load_credentials_module()
+APP_ID: str = _credentials_module.APP_ID
+USER_AGENT: str = _credentials_module.USER_AGENT
+Credentials = _credentials_module.Credentials
+read_credentials = _credentials_module.read_credentials
+
 CONTAINER_ENVIRONMENT_FILE: str = "/app/container_environment"
 DEFAULT_TIMEOUT_SECONDS: float = 10.0
-KEY_FILE_NAME: str = "delivery_key"
-ACCESS_CLIENT_ID_FILE_NAME: str = "access_client_id"
-ACCESS_CLIENT_SECRET_FILE_NAME: str = "access_client_secret"
 MASK: str = "***"
-# Cloudflare blocks urllib's default "Python-urllib/x.y" User-Agent with a 403
-# (error 1010) before Access sees the request (#1058), so every ping names itself.
-USER_AGENT: str = f"{APP_ID}-notifs-hub/1"
 OPS_SEND_LEDGER: Path = Path("/app/workflow_logs/notifs-ops-sends.log")
 DISPLAY_BODY_MAX_BYTES: int = 4096
 ELLIPSIS: str = "…"
@@ -78,12 +106,6 @@ _ACCEPTED_STATUSES: frozenset[str] = frozenset({"pending", "delivered"})
 _IDEMPOTENCY_KEY_RE = re.compile(r"[\x21-\x7e]{1,200}")
 _TOKEN_UNSAFE_RE = re.compile(r"[\s\x00-\x1f\x7f-\x9f]")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f-\x9f  ]")
-
-
-class Credentials(NamedTuple):
-    key: str
-    access_client_id: str
-    access_client_secret: str
 
 
 class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
@@ -135,29 +157,6 @@ def _log(*, check: str, fail: bool, outcome: str, error: str = "") -> None:
         f"notifs_hub lane=heartbeat check={check} path=hub kind={kind} "
         f"outcome={outcome} error={error}",
         file=sys.stderr,
-    )
-
-
-def _read_one(path: Path) -> str:
-    """Read a single-line file, stripping one trailing newline ('' on any error)."""
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError, ValueError:
-        return ""
-    return text[:-1] if text.endswith("\n") else text
-
-
-def read_credentials(key_dir: Path) -> Credentials | None:
-    """Read the three credential files on every call; ``None`` if any is missing/empty."""
-    key = _read_one(key_dir / KEY_FILE_NAME)
-    access_client_id = _read_one(key_dir / ACCESS_CLIENT_ID_FILE_NAME)
-    access_client_secret = _read_one(key_dir / ACCESS_CLIENT_SECRET_FILE_NAME)
-    if not (key and access_client_id and access_client_secret):
-        return None
-    return Credentials(
-        key=key,
-        access_client_id=access_client_id,
-        access_client_secret=access_client_secret,
     )
 
 

@@ -238,6 +238,14 @@ class Config:
     # provider's endpoints must be made absolute against this base for the
     # in-process browser<->server round trip to succeed.
     OAUTH_SELF_BASE_URL: str | None = None
+    # 4irl-notifs hub (admin webhooks screen). Unset means the screen reports the
+    # hub as unavailable. A non-https base URL is refused unless the test-only
+    # NOTIFS_ALLOW_HTTP_BASE_URL flag is set (fail closed).
+    NOTIFS_BASE_URL: str | None = environ.get("NOTIFS_BASE_URL") or None
+    NOTIFS_KEY_DIR: str | None = environ.get("NOTIFS_KEY_DIR") or None
+    NOTIFS_ALLOW_HTTP_BASE_URL: bool = False
+    # Test-only timeout seam: when not None, replaces every hub call's timeout.
+    NOTIFS_CLIENT_TIMEOUT_OVERRIDE_SECONDS: float | None = None
 
     def __init__(self) -> None:
         if not self.SECRET_KEY:
@@ -285,6 +293,8 @@ class ConfigTest(Config):
     # Defense in depth: ensure the metrics CLI/sync helpers are no-ops in tests
     # unless a test explicitly opts in (overrides the flag and calls sync).
     METRICS_ENABLED = False
+    # Tests point the hub client at an in-process http stub.
+    NOTIFS_ALLOW_HTTP_BASE_URL = True
 
     SESSION_TYPE = (
         "redis"
