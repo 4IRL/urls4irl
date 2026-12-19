@@ -43,7 +43,7 @@ from tests.unit.stdlib_only_utils import assert_module_is_stdlib_only
 pytestmark = pytest.mark.unit
 
 DECLARED_MARKERS: set[str] = read_declared_markers(PYTEST_INI)
-DECLARED_MARKER_COUNT: int = 28
+DECLARED_MARKER_COUNT: int = 29
 MERGE_BASE_SHA: str = "abc123"
 
 
@@ -210,8 +210,45 @@ def test_endpoint_override_adds_on_top_of_the_blueprint_markers() -> None:
     """
     selection = _resolve(["backend/admin/routes.py"], registry=ADMIN_METRICS_REGISTRY)
 
-    assert selection.markers == {"admin", "admin_ui", "metrics_ui", "cli"}
+    assert selection.markers == {
+        "admin",
+        "admin_ui",
+        "admin_webhooks_ui",
+        "metrics_ui",
+        "cli",
+    }
     assert "admin.admin_metrics" in _reason_for(selection, "backend/admin/routes.py")
+
+
+def test_webhooks_ui_test_dir_selects_only_its_own_marker() -> None:
+    """
+    GIVEN a file in the stub-backed admin webhooks UI test dir
+    WHEN it changes
+    THEN only admin_webhooks_ui is selected (not the whole admin_ui lane)
+    """
+    selection = _resolve(["tests/functional/admin_webhooks_ui/test_x_ui.py"])
+
+    assert selection.markers == {"admin_webhooks_ui"}
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "backend/admin/webhook_routes.py",
+        "backend/templates/admin_portal/webhooks/index.html",
+        "frontend/admin/webhooks.ts",
+        "frontend/styles/admin/webhooks.css",
+    ],
+)
+def test_admin_webhooks_sources_select_the_webhooks_ui_marker(path: str) -> None:
+    """
+    GIVEN a source file of the admin webhooks screen
+    WHEN it changes
+    THEN admin_webhooks_ui is among the selected markers
+    """
+    selection = _resolve([path])
+
+    assert "admin_webhooks_ui" in selection.markers
 
 
 def test_schema_module_matches_rows_that_reference_its_classes() -> None:
