@@ -820,12 +820,13 @@ def test_notifs_hub_client_selects_host_static_and_unit() -> None:
     """
     GIVEN scripts/notifs_hub.py, a host-static input that also has unit tests
     WHEN it resolves
-    THEN host_static is set AND the `unit` marker is selected
+    THEN host_static is set AND the `unit` marker plus the markers of the web
+        lanes that send through it (urls, splash, account_and_support) are selected
     """
     selection = _resolve(["scripts/notifs_hub.py"])
 
     assert selection.host_static
-    assert selection.markers == {"unit"}
+    assert selection.markers == {"unit", "urls", "splash", "account_and_support"}
     assert not selection.everything
 
 

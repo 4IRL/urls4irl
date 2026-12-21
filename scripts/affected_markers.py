@@ -424,7 +424,10 @@ PATH_MARKERS: tuple[MarkerRow, ...] = (
     ("backend/extensions/url_validation/*", ("urls", "unit")),
     ("backend/extensions/email_sender/*", ("splash", "account_and_support")),
     ("backend/extensions/audit/*", ("admin",)),
-    ("backend/extensions/notifications/*", ("unit", "cli")),
+    (
+        "backend/extensions/notifications/*",
+        ("unit", "cli", "urls", "splash", "account_and_support"),
+    ),
     ("backend/extensions/request_timing.py", ("unit", "cli")),
     # --- per-domain strings (filename prefix) -------------------------------
     ("backend/utils/strings/admin_metrics_strs.py", _union(("unit",), _METRICS)),
@@ -581,7 +584,7 @@ PATH_MARKERS: tuple[MarkerRow, ...] = (
     ("scripts/purge_trash.py", ("unit", "trash")),
     ("scripts/purge_short_links.py", ("unit", "short_links")),
     ("scripts/purge_invite_links.py", ("unit", "invite_links")),
-    ("scripts/notifs_hub.py", ("unit",)),
+    ("scripts/notifs_hub.py", ("unit", "urls", "splash", "account_and_support")),
     ("backend/utils/notifs_hub_credentials.py", ("unit", "admin")),
     ("scripts/notifs_ops_tally.py", ("unit",)),
     ("scripts/*.py", ("unit",)),

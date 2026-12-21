@@ -25,6 +25,7 @@ from backend.share_target.constants import (
 )
 from backend.utils.all_routes import OAUTH_ROUTES, ROUTES
 from backend.utils.strings.splash_form_strs import LOGIN_FORM, REGISTER_FORM
+from scripts import notifs_hub
 from tests.integration.short_links.short_link_helpers import NON_XHR_HEADERS
 from tests.integration.splash import test_oauth_github as github_module
 from tests.integration.splash import test_oauth_google as google_module
@@ -290,13 +291,13 @@ def notified(monkeypatch) -> Generator[threading.Event, None, None]:
     patch_email_confirmation_spy(monkeypatch)
     event = threading.Event()
 
-    def _post(*args: Any, **kwargs: Any) -> object:
+    def _send(*args: Any, **kwargs: Any) -> object:
         event.set()
-        return type("MockResponse", (), {"status_code": 200})()
+        return notifs_hub.SendResult(True, "ok")
 
     with mock.patch(
-        "backend.extensions.notifications.notifications.requests.post",
-        side_effect=_post,
+        "backend.extensions.notifications.notifications.notifs_hub.send_message",
+        side_effect=_send,
     ):
         yield event
 

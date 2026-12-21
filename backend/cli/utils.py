@@ -1,4 +1,5 @@
 import sys
+import uuid
 from datetime import datetime
 
 import click
@@ -12,6 +13,10 @@ from sqlalchemy import text
 from sqlalchemy.engine.base import Engine
 
 from backend.db import db, get_missing_tables
+from backend.extensions.notifications.notifications import (
+    ACTIVITY_KEY_PREFIX,
+    send_activity,
+)
 from backend.utils.strings.config_strs import CONFIG_ENVS
 
 HELP_SUMMARY_UTILS = """General CLI Utils for U4I."""
@@ -176,6 +181,20 @@ def app_info():
     environment = _derive_environment()
     click.echo(f"{APP_INFO_NAME_LABEL} {current_app.name}")
     click.echo(f"{APP_INFO_ENV_LABEL} {environment}")
+
+
+ACTIVITY_TEST_MESSAGE = "TEST: activity lane cutover"
+
+
+@utils_cli.command(
+    "notifs-activity-test",
+    help="Send one labelled test message on the activity lane (exit 0 when accepted)",
+)
+def notifs_activity_test():
+    idempotency_key = f"{ACTIVITY_KEY_PREFIX}{uuid.uuid4().hex}"
+    result = send_activity(ACTIVITY_TEST_MESSAGE, idempotency_key)
+    click.echo(f"outcome={result.outcome} idempotency_key={idempotency_key}")
+    sys.exit(0 if result.accepted else 1)
 
 
 def register_utils_cli(app: Flask):

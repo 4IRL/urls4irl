@@ -28,8 +28,6 @@ services:
       - MAILJET_API_KEY
       - MAILJET_SECRET_KEY
       - BASE_EMAIL
-      - NOTIFICATION_URL
-      - CONTACT_US_URL
     volumes:
       - app_logs:/app/volume
 
@@ -115,10 +113,6 @@ secrets:
     file: ./secrets/MAILJET_API_KEY
   MAILJET_SECRET_KEY:
     file: ./secrets/MAILJET_SECRET_KEY
-  NOTIFICATION_URL:
-    file: ./secrets/NOTIFICATION_URL
-  CONTACT_US_URL:
-    file: ./secrets/CONTACT_US_URL
   BASE_EMAIL:
     file: ./secrets/BASE_EMAIL
 

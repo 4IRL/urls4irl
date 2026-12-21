@@ -1,6 +1,10 @@
 from __future__ import annotations
 
-from typing import Generator, Tuple
+import json
+import threading
+from pathlib import Path
+from typing import Any, Generator, Tuple
+from unittest.mock import MagicMock
 
 import pytest
 from flask import Flask
@@ -16,6 +20,7 @@ from backend.models.utub_url_tags import Utub_Url_Tags
 from backend.models.utub_urls import Utub_Urls
 from backend.models.utubs import Utubs
 from backend.utils.strings.config_strs import CONFIG_ENVS
+from scripts import notifs_hub
 from tests.conftest import AjaxFlaskLoginClient
 
 
@@ -165,3 +170,51 @@ def add_mixed_delete_permission_urls_in_first_utub(
         )
 
         db.session.commit()
+
+
+class HubActivityCapture:
+    """Hub POSTs seen by the patched urllib opener; ``sent`` is set on each one."""
+
+    def __init__(self) -> None:
+        self.sent = threading.Event()
+        self.bodies: list[dict[str, Any]] = []
+        self.urls: list[str] = []
+
+    def record(self, request: Any) -> MagicMock:
+        self.urls.append(request.full_url)
+        self.bodies.append(json.loads(request.data.decode("utf-8")))
+        response = MagicMock()
+        response.status = 202
+        response.read.return_value = json.dumps(
+            {"message": {"status": "pending"}, "duplicate": False}
+        ).encode()
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+        self.sent.set()
+        return response
+
+
+@pytest.fixture
+def hub_activity(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> Generator[HubActivityCapture, None, None]:
+    """Arrange production for the notification hub client and capture its POSTs."""
+    key_dir = tmp_path / "notifs"
+    key_dir.mkdir()
+    for name in ("delivery_key", "access_client_id", "access_client_secret"):
+        (key_dir / name).write_text("test-value\n")
+    ledger_dir = tmp_path / "web-ledger"
+    ledger_dir.mkdir()
+
+    monkeypatch.setenv("PRODUCTION", "true")
+    monkeypatch.setenv("NOTIFS_BASE_URL", "https://hub.example.test")
+    monkeypatch.setenv("NOTIFS_KEY_DIR", str(key_dir))
+    monkeypatch.setattr(notifs_hub, "CONTAINER_ENVIRONMENT_FILE", str(tmp_path / "x"))
+    monkeypatch.setattr(notifs_hub, "WEB_SEND_LEDGER_DIR", ledger_dir)
+
+    capture = HubActivityCapture()
+    monkeypatch.setattr(
+        "urllib.request.OpenerDirector.open",
+        lambda _self, request, **_kwargs: capture.record(request),
+    )
+    yield capture

@@ -1,182 +1,119 @@
 import logging
 import threading
-from enum import IntEnum
+import uuid
 
-import requests
 from flask import Flask
 
-from backend.app_logger import (
-    error_log,
-    safe_add_log,
-    safe_get_request_id,
-    sanitize_log_value,
-    warning_log,
-)
+from backend.app_logger import error_log, sanitize_log_value
 from backend.utils.strings.config_strs import CONFIG_ENVS
+from scripts import notifs_hub
+
+ACTIVITY_KEY_PREFIX = "activity:"
+CONTACT_KEY_PREFIX = "contact:"
+UNDELIVERED_KEY_PREFIX = "contact-undelivered:"
+CONTACT_WAIT_SECONDS = 10
+CONTACT_TIMEOUT_SECONDS = 15.0
+UNDELIVERED_ALERT_TIMEOUT_SECONDS = 5.0
+DELIVERED_STATE = "delivered"
 
 
-class NotificationType(IntEnum):
-    THREADED_NOTIFICATIONS = 0
-    CONTACT_FORM = 1
+def contact_delivered(result: notifs_hub.SendResult) -> bool:
+    """Fail closed: True only for an accepted 202 whose deliveries are all delivered."""
+    return (
+        result.outcome == "ok"
+        and len(result.delivery_states) > 0
+        and all(state == DELIVERED_STATE for state in result.delivery_states)
+    )
 
 
-def _send_msg(
-    url: str, msg: str, timeout: int, request_id: str, notif_type: NotificationType
-) -> requests.Response | None:
-    payload = {"content": msg}
-    headers = {"Content-Type": "application/json"}
-    response = None
-
-    if notif_type == NotificationType.THREADED_NOTIFICATIONS:
-        info_log = logging.info
-        warn_log = logging.warning
-        prefix = f"[{request_id}] "
-    else:
-        info_log = safe_add_log
-        warn_log = warning_log
-        prefix = ""
-
+def send_activity(msg: str, idempotency_key: str) -> notifs_hub.SendResult:
+    """Send one activity message through the hub; never raises, no direct fallback."""
     try:
-        response = requests.post(
-            url=url, json=payload, headers=headers, timeout=timeout
+        return notifs_hub.send_message(
+            msg, idempotency_key=idempotency_key, kind="activity", channel="activity"
         )
-        info_log(
-            sanitize_log_value(
-                f"{prefix}Successfully sent notification: {response.status_code=}"
-            )
+    except Exception as send_error:  # noqa: BLE001 - a background ping must not raise
+        logging.warning(
+            sanitize_log_value(f"Activity send failed | {type(send_error).__name__}")
         )
-        return response
-    except requests.exceptions.RequestException as request_error:
-        if response:
-            warn_log(
-                sanitize_log_value(
-                    f"{prefix}Failed sending notification: {response.status_code=} | {request_error}"
-                )
-            )
-            return
-        warn_log(
-            sanitize_log_value(
-                f"{prefix}Received no response from notification request after RequestException | {request_error}"
-            )
-        )
-        return
-    except Exception as send_error:
-        if response:
-            warn_log(
-                sanitize_log_value(
-                    f"{prefix}Failed sending notification: {response.status_code=} | {send_error}"
-                )
-            )
-            return
-        warn_log(
-            sanitize_log_value(
-                f"{prefix}Received no response from notification request after Exception | {send_error}"
-            )
-        )
-        return
+        return notifs_hub.SendResult(False, "error")
+
+
+def _build_contact_text(
+    subject: str, content: str, contact_id: int, username: str | None
+) -> str:
+    head_and_tail = ("=-=" * 15) + "\n"
+    msg = (
+        f"{head_and_tail}"
+        + f"**SUBJECT**\n{subject}\n\n**CONTENT**\n{content}\n"
+        + f"\n----------\n*Contact ID*: {contact_id}\n"
+    )
+    msg += f"*Username*: {username}\n" if username is not None else "*Anonymous User*\n"
+    msg += f"{head_and_tail}"
+    return msg
+
+
+def _alert_undelivered(contact_id: int, result: notifs_hub.SendResult) -> None:
+    """One ops-lane alert for an unconfirmed contact entry; result only logged."""
+    states = ",".join(result.delivery_states) or "none"
+    error_log(
+        f"contact_undelivered entry_id={contact_id} outcome={result.outcome} "
+        f"delivery_states={states}"
+    )
+    notifs_hub.send_message(
+        f"Contact entry {contact_id} not confirmed delivered "
+        f"(outcome={result.outcome} states={states})",
+        idempotency_key=f"{UNDELIVERED_KEY_PREFIX}{contact_id}",
+        kind="contact_undelivered",
+        channel="ops",
+        timeout_seconds=UNDELIVERED_ALERT_TIMEOUT_SECONDS,
+        ledger=False,
+    )
 
 
 class NotificationSender:
-    def __init__(self):
-        self._testing = False
-        self._in_production = False
-        self._in_development = False
-        self._notification_url = ""
-        self._contact_form_url = ""
-        self.timeout = 20
-
     def init_app(self, app: Flask) -> None:
         app.extensions[CONFIG_ENVS.NOTIFICATION_MODULE] = self
-        is_testing: bool = app.config.get("TESTING", False)
-        is_production: bool = app.config.get("PRODUCTION", False)
-        is_ui_testing: bool = app.config.get("UI_TESTING", False)
-        self._notification_url = app.config.get(CONFIG_ENVS.NOTIFICATION_URL, "")
-        self._contact_form_url = app.config.get(CONFIG_ENVS.CONTACT_US_URL, "")
-        self._is_testing = is_testing
-        self._in_development = not is_testing and not is_production
-        self._in_production = (
-            is_production and not is_testing and not self._in_development
-        )
-        self._is_ui_testing = is_ui_testing
-
-    def _modify_msg_if_not_in_production(self, msg: str) -> str:
-        if self._in_development or not self._in_production:
-            return (
-                "\n--------------- TESTING NOTIFICATION - DISREGARD ---------------\n"
-                + msg
-                + "\n--------------- TESTING NOTIFICATION - DISREGARD ---------------"
-            )
-
-        return msg
 
     def send_notification(
         self,
         msg: str = "",
     ) -> None:
-        """Fire-and-forget POST request to send notification to Discord bot."""
-        if self._is_ui_testing:
+        """Fire-and-forget activity message to the notification hub.
+
+        One key per call, generated here on the request thread. Outside production
+        the client logs a skip line synchronously and no thread starts.
+        """
+        idempotency_key = f"{ACTIVITY_KEY_PREFIX}{uuid.uuid4().hex}"
+
+        if not notifs_hub.hub_enabled():
+            send_activity(msg, idempotency_key)
             return
 
-        url = self._notification_url
-        request_id = safe_get_request_id()
-        final_msg = self._modify_msg_if_not_in_production(msg)
-
-        args = [
-            url,
-            final_msg,
-            self.timeout,
-            request_id,
-            NotificationType.THREADED_NOTIFICATIONS,
-        ]
-
-        thread = threading.Thread(target=_send_msg, args=args, daemon=True)
+        thread = threading.Thread(
+            target=send_activity, args=(msg, idempotency_key), daemon=True
+        )
         thread.start()
 
     def send_contact_form_details(
         self, subject: str, content: str, contact_id: int, username: str | None
     ) -> bool:
-        if self._is_ui_testing:
-            return True
-
-        url = self._contact_form_url
-        request_id = safe_get_request_id()
-        head_and_tail = ("=-=" * 15) + "\n"
-        msg = (
-            f"{head_and_tail}"
-            + f"**SUBJECT**\n{subject}\n\n**CONTENT**\n{content}\n"
-            + f"\n----------\n*Contact ID*: {contact_id}\n"
-        )
-
-        msg += (
-            f"*Username*: {username}\n"
-            if username is not None
-            else "*Anonymous User*\n"
-        )
-        msg += f"{head_and_tail}"
-
-        final_msg = self._modify_msg_if_not_in_production(msg)
-
-        response = _send_msg(
-            url,
-            final_msg,
-            self.timeout,
-            request_id,
-            notif_type=NotificationType.CONTACT_FORM,
-        )
-
-        if not response or response.status_code != 204 or response.text:
-            log_msg = "Could not send contact form notification."
-
-            if not response or not isinstance(response, requests.Response):
-                log_msg += f" | {type(response)=}"
-                error_log(log_msg)
-                return False
-
-            log_msg += f" | {response.status_code=}"
-            log_msg += f" | {response.text=}"
-
-            error_log(log_msg)
+        """Send a contact entry through the hub; True only when confirmed delivered."""
+        try:
+            result = notifs_hub.send_message(
+                _build_contact_text(subject, content, contact_id, username),
+                idempotency_key=f"{CONTACT_KEY_PREFIX}{contact_id}",
+                kind="contact_form",
+                channel="contact",
+                wait_seconds=CONTACT_WAIT_SECONDS,
+                timeout_seconds=CONTACT_TIMEOUT_SECONDS,
+            )
+            delivered = contact_delivered(result)
+            if not delivered and notifs_hub.hub_enabled():
+                _alert_undelivered(contact_id, result)
+            return delivered
+        except Exception as send_error:  # noqa: BLE001 - the contact flow must not raise
+            logging.warning(
+                sanitize_log_value(f"Contact send failed | {type(send_error).__name__}")
+            )
             return False
-
-        safe_add_log("Sent contact form notification.")
-        return True
