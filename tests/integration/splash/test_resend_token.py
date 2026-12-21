@@ -1,5 +1,3 @@
-from unittest import mock
-
 import jwt
 import pytest
 from flask import Flask, url_for
@@ -23,14 +21,6 @@ from tests.integration.splash.conftest import (
 from tests.models_for_test import valid_user_1, valid_user_2
 
 pytestmark = pytest.mark.splash
-
-
-@pytest.fixture(autouse=True)
-def _block_real_notifications():
-    """A successful /validate/<token> sends a "Welcome! New user" notification;
-    never let it POST to the real webhook."""
-    with mock.patch("backend.extensions.notifications.notifications.requests.post"):
-        yield
 
 
 RESEND_TOKEN_KEY = STD_JSON.RESEND_TOKEN

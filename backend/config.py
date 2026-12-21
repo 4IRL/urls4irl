@@ -29,8 +29,6 @@ def env_flag_default_true(name: str) -> bool:
 IS_DOCKER = environ.get(ENV.DOCKER, default="false").lower() == "true"
 IS_PRODUCTION = environ.get(ENV.PRODUCTION, default="false").lower() == "true"
 IS_DEV_SERVER = environ.get(ENV.DEV_SERVER, default="false").lower() == "true"
-NOTIFICATION_URL = environ.get(ENV.NOTIFICATION_URL, default="")
-CONTACT_US_URL = environ.get(ENV.CONTACT_US_URL, default="")
 
 POSTGRES_USER = environ.get(ENV.POSTGRES_USER)
 POSTGRES_PASSWORD = environ.get(ENV.POSTGRES_PASSWORD)
@@ -204,9 +202,7 @@ class Config:
     DOCKER = IS_DOCKER
     ASSET_VERSION = ASSET_VERSION
     DEV_SERVER = IS_DEV_SERVER
-    NOTIFICATION_URL = NOTIFICATION_URL
     LOG_DIR = LOG_DIR
-    CONTACT_US_URL = CONTACT_US_URL
     # DEPRECATED: Use VITE_DEV_SERVER instead. Will be removed in future release.
     LOCAL = not IS_DEV_SERVER and not PRODUCTION
     VITE_DEV_SERVER = VITE_DEV_SERVER

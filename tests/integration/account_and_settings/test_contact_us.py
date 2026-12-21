@@ -1,4 +1,7 @@
-from typing import Tuple
+import json
+import urllib.error
+from pathlib import Path
+from typing import Any, Tuple
 from unittest import mock
 
 import pytest
@@ -16,6 +19,7 @@ from backend.utils.strings.html_identifiers import IDENTIFIERS
 from backend.utils.strings.json_strs import FIELD_REQUIRED_STR
 from backend.utils.strings.json_strs import STD_JSON_RESPONSE as STD_JSON
 from backend.utils.strings.url_validation_strs import USER_AGENT
+from scripts import notifs_hub
 from tests.integration.utils import assert_response_conforms_to_schema
 from tests.utils_for_test import get_csrf_token
 
@@ -25,6 +29,72 @@ MOCK_USER_AGENT = "Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML
 HEADERS = {USER_AGENT: MOCK_USER_AGENT}
 MOCK_SUBJECT = "Mock Contact Form Subject"
 MOCK_CONTENT = "Mock Content" * 8
+HUB_BASE_URL = "https://hub.example.test"
+_HUB_ENV_NAMES = ("PRODUCTION", "NOTIFS_BASE_URL", "NOTIFS_KEY_DIR")
+_KEY_FILES = ("delivery_key", "access_client_id", "access_client_secret")
+
+
+def _hub_response(
+    states: list[str] | None = None,
+    status: int = 202,
+    message_status: str = "delivered",
+    duplicate: bool = False,
+) -> mock.MagicMock:
+    deliveries = [
+        {"state": state} for state in (states if states is not None else ["delivered"])
+    ]
+    response = mock.MagicMock()
+    response.status = status
+    response.read.return_value = json.dumps(
+        {
+            "message": {"status": message_status, "deliveries": deliveries},
+            "duplicate": duplicate,
+        }
+    ).encode()
+    response.__enter__.return_value = response
+    response.__exit__.return_value = False
+    return response
+
+
+def _arrange_hub_env(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, production: bool, keys: bool
+) -> None:
+    for name in _HUB_ENV_NAMES:
+        monkeypatch.delenv(name, raising=False)
+    key_dir = tmp_path / "notifs"
+    key_dir.mkdir()
+    if keys:
+        for name in _KEY_FILES:
+            (key_dir / name).write_text("test-value\n")
+    ledger_dir = tmp_path / "web-ledger"
+    ledger_dir.mkdir()
+    monkeypatch.setattr(notifs_hub, "CONTAINER_ENVIRONMENT_FILE", str(tmp_path / "x"))
+    monkeypatch.setattr(notifs_hub, "WEB_SEND_LEDGER_DIR", ledger_dir)
+    monkeypatch.setenv("NOTIFS_BASE_URL", HUB_BASE_URL)
+    monkeypatch.setenv("NOTIFS_KEY_DIR", str(key_dir))
+    if production:
+        monkeypatch.setenv("PRODUCTION", "true")
+
+
+@pytest.fixture
+def hub(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> mock.MagicMock:
+    """Prod arrangement with every hub request answered `delivered` by default."""
+    _arrange_hub_env(monkeypatch, tmp_path, production=True, keys=True)
+    opener = mock.MagicMock(return_value=_hub_response())
+    monkeypatch.setattr("urllib.request.OpenerDirector.open", opener)
+    return opener
+
+
+def _request_body(opener: mock.MagicMock, index: int) -> dict[str, Any]:
+    return json.loads(opener.call_args_list[index].args[0].data.decode("utf-8"))
+
+
+def _post_contact(client: FlaskClient, csrf: str):
+    return client.post(
+        url_for(ROUTES.ACCOUNT_AND_SETTINGS.CONTACT_US_SUBMIT),
+        json={"subject": MOCK_SUBJECT, "content": MOCK_CONTENT},
+        headers={**HEADERS, "X-CSRFToken": csrf},
+    )
 
 
 def test_contact_us_page_opens_logged_in_user(login_first_user_with_register):
@@ -54,9 +124,8 @@ def test_contact_us_page_opens_anonymous_user(logged_out_app, client):
     )
 
 
-@mock.patch("backend.extensions.notifications.notifications._send_msg")
 def test_contact_us_page_sends_notification_logged_in_user(
-    mock_send_msg: mock.MagicMock,
+    hub: mock.MagicMock,
     login_first_user_with_register: Tuple[FlaskClient, str, Users, Flask],
 ):
     """
@@ -65,7 +134,6 @@ def test_contact_us_page_sends_notification_logged_in_user(
     THEN verify that the contact form entry is saved in the database and all responses are valid
     """
     client, csrf, user, app = login_first_user_with_register
-    mock_send_msg.return_value = mock.Mock(response=True, status_code=204, text=None)
 
     response = client.post(
         url_for(ROUTES.ACCOUNT_AND_SETTINGS.CONTACT_US_SUBMIT),
@@ -81,7 +149,7 @@ def test_contact_us_page_sends_notification_logged_in_user(
     response_json = response.get_json()
     assert response_json[STD_JSON.STATUS] == STD_JSON.SUCCESS
     assert response_json[STD_JSON.MESSAGE] == "Sent! Thanks for reaching out."
-    mock_send_msg.assert_called_once()
+    hub.assert_called_once()
 
     with app.app_context():
         assert ContactFormEntries.query.count() == 1
@@ -94,16 +162,14 @@ def test_contact_us_page_sends_notification_logged_in_user(
         )
 
 
-@mock.patch("backend.extensions.notifications.notifications._send_msg")
 def test_contact_us_page_sends_notification_anonymous_user(
-    mock_send_msg: mock.MagicMock, logged_out_app, client
+    hub: mock.MagicMock, logged_out_app, client
 ):
     """
     GIVEN a non-logged in user sending a contact form entry
     WHEN they submit the contact form entry
     THEN verify that the contact form entry is saved in the database and all responses are valid
     """
-    mock_send_msg.return_value = mock.Mock(response=True, status_code=204, text=None)
 
     csrf = get_csrf_token(
         client.get(url_for(ROUTES.ACCOUNT_AND_SETTINGS.CONTACT_US)).get_data(),
@@ -124,7 +190,7 @@ def test_contact_us_page_sends_notification_anonymous_user(
     response_json = response.get_json()
     assert response_json[STD_JSON.STATUS] == STD_JSON.SUCCESS
     assert response_json[STD_JSON.MESSAGE] == "Sent! Thanks for reaching out."
-    mock_send_msg.assert_called_once()
+    hub.assert_called_once()
 
     with logged_out_app.app_context():
         assert ContactFormEntries.query.count() == 1
@@ -137,45 +203,269 @@ def test_contact_us_page_sends_notification_anonymous_user(
         )
 
 
-@mock.patch("backend.extensions.notifications.notifications._send_msg")
-def test_contact_us_page_notification_fails(
-    mock_send_msg: mock.MagicMock,
+def test_contact_us_request_shape_and_delivered_flag(
+    hub: mock.MagicMock,
     login_first_user_with_register: Tuple[FlaskClient, str, Users, Flask],
 ):
     """
-    GIVEN a logged in user sending a contact form entry
-    WHEN they submit the contact form entry but delivery to the Discord Webhook fails
-    THEN verify that the contact form entry is saved in the database and all responses are valid
+    GIVEN a logged in user and a hub that confirms delivery
+    WHEN they submit the contact form
+    THEN one waited hub request is made with the contact key and no banner
     """
     client, csrf, user, app = login_first_user_with_register
-    mock_send_msg.return_value = mock.Mock(response=True, status_code=400, text=None)
 
-    response = client.post(
-        url_for(ROUTES.ACCOUNT_AND_SETTINGS.CONTACT_US_SUBMIT),
-        json={
-            "subject": MOCK_SUBJECT,
-            "content": MOCK_CONTENT,
-        },
-        headers={**HEADERS, "X-CSRFToken": csrf},
-    )
+    response = _post_contact(client, csrf)
 
     assert response.status_code == 200
-    assert response.content_type == "application/json"
-    response_json = response.get_json()
-    assert response_json[STD_JSON.STATUS] == STD_JSON.SUCCESS
-    assert response_json[STD_JSON.MESSAGE] == "Sent! Thanks for reaching out."
-    mock_send_msg.assert_called_once()
+    hub.assert_called_once()
+    request = hub.call_args.args[0]
+    assert request.full_url == f"{HUB_BASE_URL}/v1/messages?wait=10"
+    assert hub.call_args.kwargs["timeout"] == 15.0
+    with app.app_context():
+        entry: ContactFormEntries = ContactFormEntries.query.first()
+        assert entry.delivered is True
+        body = _request_body(hub, 0)
+        assert body["channel"] == "contact"
+        assert body["idempotency_key"] == f"contact:{entry.id}"
+        assert body["payload"] == {"kind": "contact_form"}
+        text = body["display"]["body"]
+        assert MOCK_SUBJECT in text and MOCK_CONTENT in text
+        assert f"*Contact ID*: {entry.id}" in text
+        assert f"*Username*: {user.username}" in text
+        assert "TESTING NOTIFICATION" not in text
 
+
+def test_contact_us_two_all_delivered_sets_flag(
+    hub: mock.MagicMock,
+    login_first_user_with_register: Tuple[FlaskClient, str, Users, Flask],
+):
+    client, csrf, user, app = login_first_user_with_register
+    hub.return_value = _hub_response(["delivered", "delivered"])
+
+    assert _post_contact(client, csrf).status_code == 200
+
+    hub.assert_called_once()
+    with app.app_context():
+        assert ContactFormEntries.query.first().delivered is True
+
+
+def test_contact_us_anonymous_text_has_no_username(
+    hub: mock.MagicMock, logged_out_app, client
+):
+    csrf = get_csrf_token(
+        client.get(url_for(ROUTES.ACCOUNT_AND_SETTINGS.CONTACT_US)).get_data(),
+        meta_tag=True,
+    )
+
+    assert _post_contact(client, csrf).status_code == 200
+
+    assert "*Anonymous User*" in _request_body(hub, 0)["display"]["body"]
+
+
+_UNCONFIRMED_CASES = [
+    pytest.param(
+        _hub_response(["pending"], message_status="pending"),
+        "ok",
+        "pending",
+        id="pending",
+    ),
+    pytest.param(
+        _hub_response(["dead"], message_status="pending"), "ok", "dead", id="dead"
+    ),
+    pytest.param(
+        _hub_response(["delivered", "pending"], message_status="pending"),
+        "ok",
+        "delivered,pending",
+        id="delivered_pending",
+    ),
+    pytest.param(
+        _hub_response(["pending", "dead"], message_status="pending"),
+        "ok",
+        "pending,dead",
+        id="pending_dead",
+    ),
+    pytest.param(
+        _hub_response(["mystery"], message_status="pending"),
+        "ok",
+        "mystery",
+        id="unknown_state",
+    ),
+    pytest.param(
+        _hub_response([], message_status="unrouted"),
+        "unrouted",
+        "none",
+        id="unrouted",
+    ),
+    pytest.param(
+        _hub_response(["dead"], message_status="dead"),
+        "status_dead",
+        "dead",
+        id="message_status_dead",
+    ),
+    pytest.param(
+        _hub_response(["delivered"], duplicate=True),
+        "duplicate",
+        "delivered",
+        id="duplicate",
+    ),
+    pytest.param(_hub_response(status=500), "http_500", "none", id="http_500"),
+    pytest.param(TimeoutError("slow"), "timeout", "none", id="timeout"),
+]
+
+
+@pytest.mark.parametrize("contact_result, outcome, states", _UNCONFIRMED_CASES)
+def test_contact_us_unconfirmed_delivery_saves_entry_and_alerts_ops(
+    hub: mock.MagicMock,
+    login_first_user_with_register: Tuple[FlaskClient, str, Users, Flask],
+    caplog: pytest.LogCaptureFixture,
+    contact_result: Any,
+    outcome: str,
+    states: str,
+):
+    """
+    GIVEN a hub that does not confirm delivery of a contact entry
+    WHEN the user submits the contact form
+    THEN the response is unchanged, the entry is saved undelivered and one ops alert is sent
+    """
+    client, csrf, user, app = login_first_user_with_register
+    hub.side_effect = [contact_result, _hub_response(message_status="pending")]
+
+    response = _post_contact(client, csrf)
+
+    assert response.status_code == 200
+    assert response.get_json()[STD_JSON.MESSAGE] == "Sent! Thanks for reaching out."
+    assert hub.call_count == 2
+    with app.app_context():
+        entry: ContactFormEntries = ContactFormEntries.query.first()
+        assert entry.delivered is False
+        alert_request = hub.call_args_list[1].args[0]
+        assert alert_request.full_url == f"{HUB_BASE_URL}/v1/messages"
+        alert = _request_body(hub, 1)
+        assert alert["channel"] == "ops"
+        assert alert["idempotency_key"] == f"contact-undelivered:{entry.id}"
+        assert alert["payload"] == {"kind": "contact_undelivered"}
+        alert_text = alert["display"]["body"]
+        assert f"Contact entry {entry.id} not confirmed delivered" in alert_text
+        assert f"outcome={outcome}" in alert_text
+        assert f"states={states}" in alert_text
+        assert MOCK_SUBJECT not in alert_text
+        assert MOCK_CONTENT not in alert_text
+        assert user.username not in alert_text
+        undelivered_lines = [
+            record.getMessage()
+            for record in caplog.records
+            if "contact_undelivered entry_id=" in record.getMessage()
+        ]
+        assert len(undelivered_lines) == 1
+        assert f"entry_id={entry.id} outcome={outcome}" in undelivered_lines[0]
+
+
+@pytest.mark.parametrize(
+    "alert_failure",
+    [
+        _hub_response(status=500),
+        TimeoutError("slow"),
+        RuntimeError("opener exploded"),
+        urllib.error.URLError("down"),
+    ],
+)
+def test_contact_us_failing_alert_changes_nothing_and_does_not_loop(
+    hub: mock.MagicMock,
+    login_first_user_with_register: Tuple[FlaskClient, str, Users, Flask],
+    alert_failure: Any,
+):
+    client, csrf, user, app = login_first_user_with_register
+    hub.side_effect = [_hub_response(["dead"], message_status="pending"), alert_failure]
+
+    response = _post_contact(client, csrf)
+
+    assert response.status_code == 200
+    assert hub.call_count == 2
+    with app.app_context():
+        assert ContactFormEntries.query.first().delivered is False
+
+
+def test_contact_us_alert_writes_no_ledger_file(
+    hub: mock.MagicMock,
+    login_first_user_with_register: Tuple[FlaskClient, str, Users, Flask],
+    capsys: pytest.CaptureFixture[str],
+):
+    client, csrf, user, app = login_first_user_with_register
+    hub.side_effect = [
+        _hub_response(["dead"], message_status="pending"),
+        _hub_response(),
+    ]
+
+    _post_contact(client, csrf)
+
+    ledger_text = "".join(
+        path.read_text() for path in notifs_hub.WEB_SEND_LEDGER_DIR.iterdir()
+    )
+    assert "lane=contact" in ledger_text
+    assert "lane=ops" not in ledger_text
+    assert "op=ledger" not in capsys.readouterr().err
+
+
+def test_contact_us_missing_key_one_alert_line_and_no_requests(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    login_first_user_with_register: Tuple[FlaskClient, str, Users, Flask],
+    caplog: pytest.LogCaptureFixture,
+    capsys: pytest.CaptureFixture[str],
+):
+    client, csrf, user, app = login_first_user_with_register
+    _arrange_hub_env(monkeypatch, tmp_path, production=True, keys=False)
+    opener = mock.MagicMock()
+    monkeypatch.setattr("urllib.request.OpenerDirector.open", opener)
+
+    response = _post_contact(client, csrf)
+
+    assert response.status_code == 200
+    opener.assert_not_called()
+    lines = capsys.readouterr().err.splitlines()
+    contact_lines = [
+        line for line in lines if "lane=contact" in line and "missing_key" in line
+    ]
+    ops_lines = [line for line in lines if "lane=ops" in line and "missing_key" in line]
+    undelivered = [
+        record
+        for record in caplog.records
+        if "contact_undelivered entry_id=" in record.getMessage()
+    ]
+    assert len(contact_lines) == 1
+    assert len(ops_lines) == 1
+    assert len(undelivered) == 1
+    with app.app_context():
+        assert ContactFormEntries.query.first().delivered is False
+
+
+@pytest.mark.parametrize("production_value", [None, "false"])
+def test_contact_us_outside_production_makes_no_request_and_no_alert(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    login_first_user_with_register: Tuple[FlaskClient, str, Users, Flask],
+    caplog: pytest.LogCaptureFixture,
+    production_value: str | None,
+):
+    client, csrf, user, app = login_first_user_with_register
+    _arrange_hub_env(monkeypatch, tmp_path, production=False, keys=True)
+    if production_value is not None:
+        monkeypatch.setenv("PRODUCTION", production_value)
+    opener = mock.MagicMock()
+    monkeypatch.setattr("urllib.request.OpenerDirector.open", opener)
+
+    response = _post_contact(client, csrf)
+
+    assert response.status_code == 200
+    opener.assert_not_called()
+    assert not [
+        record
+        for record in caplog.records
+        if "contact_undelivered" in record.getMessage()
+    ]
     with app.app_context():
         assert ContactFormEntries.query.count() == 1
-        contact_form_entry: ContactFormEntries = ContactFormEntries.query.first()
-        _assert_valid_contact_form_entry(
-            entry=contact_form_entry,
-            subject=MOCK_SUBJECT,
-            content=MOCK_CONTENT,
-            user_agent=MOCK_USER_AGENT,
-            delivered=False,
-        )
+        assert ContactFormEntries.query.first().delivered is False
 
 
 @pytest.mark.parametrize(
@@ -185,15 +475,13 @@ def test_contact_us_page_notification_fails(
         ("content", FIELD_REQUIRED_STR),
     ],
 )
-@mock.patch("backend.extensions.notifications.notifications._send_msg")
 def test_contact_us_page_form_empty_fields(
-    mock_send_msg: mock.MagicMock,
+    hub: mock.MagicMock,
     login_first_user_with_register: Tuple[FlaskClient, str, Users, Flask],
     empty_field: str,
     expected_error: str,
 ):
     client, csrf, user, app = login_first_user_with_register
-    mock_send_msg.return_value = mock.Mock(response=True, status_code=200, text=None)
 
     json_body = {
         "subject": MOCK_SUBJECT,
@@ -212,7 +500,7 @@ def test_contact_us_page_form_empty_fields(
     assert response_json[STD_JSON.STATUS] == STD_JSON.FAILURE
     assert empty_field in response_json[STD_JSON.ERRORS]
     assert expected_error in response_json[STD_JSON.ERRORS][empty_field]
-    mock_send_msg.assert_not_called()
+    hub.assert_not_called()
 
     with app.app_context():
         assert ContactFormEntries.query.count() == 0
@@ -225,14 +513,12 @@ def test_contact_us_page_form_empty_fields(
         "content",
     ],
 )
-@mock.patch("backend.extensions.notifications.notifications._send_msg")
 def test_contact_us_page_form_missing_fields(
-    mock_send_msg: mock.MagicMock,
+    hub: mock.MagicMock,
     login_first_user_with_register: Tuple[FlaskClient, str, Users, Flask],
     missing_field: str,
 ):
     client, csrf, user, app = login_first_user_with_register
-    mock_send_msg.return_value = mock.Mock(response=True, status_code=200, text=None)
 
     json_body = {
         "subject": MOCK_SUBJECT,
@@ -251,15 +537,14 @@ def test_contact_us_page_form_missing_fields(
     assert response_json[STD_JSON.STATUS] == STD_JSON.FAILURE
     assert missing_field in response_json[STD_JSON.ERRORS]
     assert FIELD_REQUIRED_STR in response_json[STD_JSON.ERRORS][missing_field]
-    mock_send_msg.assert_not_called()
+    hub.assert_not_called()
 
     with app.app_context():
         assert ContactFormEntries.query.count() == 0
 
 
-@mock.patch("backend.extensions.notifications.notifications._send_msg")
 def test_contact_us_page_form_subject_too_short(
-    mock_send_msg: mock.MagicMock,
+    hub: mock.MagicMock,
     login_first_user_with_register: Tuple[FlaskClient, str, Users, Flask],
 ):
     """
@@ -268,7 +553,6 @@ def test_contact_us_page_form_subject_too_short(
     THEN verify that a 400 response is returned with a min-length error for the subject field
     """
     client, csrf, user, app = login_first_user_with_register
-    mock_send_msg.return_value = mock.Mock(response=True, status_code=200, text=None)
 
     response = client.post(
         url_for(ROUTES.ACCOUNT_AND_SETTINGS.CONTACT_US_SUBMIT),
@@ -285,7 +569,7 @@ def test_contact_us_page_form_subject_too_short(
     assert "subject" in response_json[STD_JSON.ERRORS]
     expected_error = min_length_message(CONTACT_FORM_CONSTANTS.MIN_SUBJECT_LENGTH)
     assert expected_error in response_json[STD_JSON.ERRORS]["subject"]
-    mock_send_msg.assert_not_called()
+    hub.assert_not_called()
 
     with app.app_context():
         assert ContactFormEntries.query.count() == 0
@@ -298,9 +582,8 @@ def test_contact_us_page_form_subject_too_short(
         ("content", CONTACT_FORM_CONSTANTS.MAX_CONTENT_LENGTH),
     ],
 )
-@mock.patch("backend.extensions.notifications.notifications._send_msg")
 def test_contact_us_page_form_field_exceeds_max_length(
-    mock_send_msg: mock.MagicMock,
+    hub: mock.MagicMock,
     login_first_user_with_register: Tuple[FlaskClient, str, Users, Flask],
     over_max_field: str,
     field_max_length: int,
@@ -311,7 +594,6 @@ def test_contact_us_page_form_field_exceeds_max_length(
     THEN verify that a 400 response is returned with a max-length error for that field
     """
     client, csrf, user, app = login_first_user_with_register
-    mock_send_msg.return_value = mock.Mock(response=True, status_code=200, text=None)
 
     json_body = {
         "subject": MOCK_SUBJECT,
@@ -331,15 +613,14 @@ def test_contact_us_page_form_field_exceeds_max_length(
     assert over_max_field in response_json[STD_JSON.ERRORS]
     expected_error = max_length_message(field_max_length)
     assert expected_error in response_json[STD_JSON.ERRORS][over_max_field]
-    mock_send_msg.assert_not_called()
+    hub.assert_not_called()
 
     with app.app_context():
         assert ContactFormEntries.query.count() == 0
 
 
-@mock.patch("backend.extensions.notifications.notifications._send_msg")
 def test_invalid_submissions_do_not_count_toward_rate_limit(
-    mock_send_msg: mock.MagicMock,
+    hub: mock.MagicMock,
     login_first_user_with_register: Tuple[FlaskClient, str, Users, Flask],
 ):
     """
@@ -348,7 +629,6 @@ def test_invalid_submissions_do_not_count_toward_rate_limit(
     THEN verify the valid submission succeeds because invalid attempts are not rate-limited
     """
     client, csrf, user, app = login_first_user_with_register
-    mock_send_msg.return_value = mock.Mock(response=True, status_code=204, text=None)
 
     _enable_limiter(app)
     try:
@@ -370,7 +650,7 @@ def test_invalid_submissions_do_not_count_toward_rate_limit(
         assert valid_response.status_code == 200
         response_json = valid_response.get_json()
         assert response_json[STD_JSON.STATUS] == STD_JSON.SUCCESS
-        mock_send_msg.assert_called_once()
+        hub.assert_called_once()
 
         with app.app_context():
             assert ContactFormEntries.query.count() == 1
@@ -378,9 +658,8 @@ def test_invalid_submissions_do_not_count_toward_rate_limit(
         _disable_limiter()
 
 
-@mock.patch("backend.extensions.notifications.notifications._send_msg")
 def test_valid_submissions_are_rate_limited(
-    mock_send_msg: mock.MagicMock,
+    hub: mock.MagicMock,
     login_first_user_with_register: Tuple[FlaskClient, str, Users, Flask],
 ):
     """
@@ -389,7 +668,6 @@ def test_valid_submissions_are_rate_limited(
     THEN verify the next valid submission returns 429 Too Many Requests
     """
     client, csrf, user, app = login_first_user_with_register
-    mock_send_msg.return_value = mock.Mock(response=True, status_code=204, text=None)
 
     _enable_limiter(app)
     try:
@@ -411,7 +689,7 @@ def test_valid_submissions_are_rate_limited(
         )
 
         assert rate_limited_response.status_code == 429
-        assert mock_send_msg.call_count == CONTACT_FORM_CONSTANTS.RATE_LIMIT_PER_HOUR
+        assert hub.call_count == CONTACT_FORM_CONSTANTS.RATE_LIMIT_PER_HOUR
 
         with app.app_context():
             assert (
@@ -422,13 +700,11 @@ def test_valid_submissions_are_rate_limited(
         _disable_limiter()
 
 
-@mock.patch("backend.extensions.notifications.notifications._send_msg")
 def test_contact_us_page_form_missing_csrf_token(
-    mock_send_msg: mock.MagicMock,
+    hub: mock.MagicMock,
     login_first_user_with_register: Tuple[FlaskClient, str, Users, Flask],
 ):
     client, csrf, user, app = login_first_user_with_register
-    mock_send_msg.return_value = mock.Mock(response=True, status_code=200, text=None)
 
     response = client.post(
         url_for(ROUTES.ACCOUNT_AND_SETTINGS.CONTACT_US_SUBMIT),
@@ -442,7 +718,7 @@ def test_contact_us_page_form_missing_csrf_token(
     assert response.status_code == 403
     assert response.content_type == "text/html; charset=utf-8"
     assert IDENTIFIERS.HTML_403.encode() in response.data
-    mock_send_msg.assert_not_called()
+    hub.assert_not_called()
 
     with app.app_context():
         assert ContactFormEntries.query.count() == 0
@@ -492,9 +768,8 @@ def _assert_valid_contact_form_entry(
     assert comparison_entry.user_agent_hash == entry.user_agent_hash
 
 
-@mock.patch("backend.extensions.notifications.notifications._send_msg")
 def test_contact_us_response_conforms_to_schema(
-    mock_send_msg: mock.MagicMock,
+    hub: mock.MagicMock,
     login_first_user_with_register: Tuple[FlaskClient, str, Users, Flask],
 ):
     """
@@ -503,7 +778,6 @@ def test_contact_us_response_conforms_to_schema(
     THEN ensure the 200 JSON response conforms to ContactResponseSchema
     """
     client, csrf, user, app = login_first_user_with_register
-    mock_send_msg.return_value = mock.Mock(response=True, status_code=204, text=None)
 
     response = client.post(
         url_for(ROUTES.ACCOUNT_AND_SETTINGS.CONTACT_US_SUBMIT),

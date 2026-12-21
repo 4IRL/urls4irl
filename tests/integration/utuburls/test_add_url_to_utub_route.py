@@ -1,4 +1,3 @@
-import threading
 from unittest import mock
 
 import ada_url
@@ -3617,11 +3616,10 @@ def test_add_url_invalid_form_log(
     assert is_string_in_logs("Invalid JSON:", caplog.records)
 
 
-@mock.patch("backend.extensions.notifications.notifications.requests.post")
 @mock.patch("backend.extensions.url_validation.url_validator.UrlValidator.validate_url")
 def test_add_invalid_url_sends_notification(
     mock_validate_url,
-    mock_request_post,
+    hub_activity,
     add_urls_to_database,
     every_user_in_every_utub,
     login_first_user_without_register,
@@ -3633,14 +3631,6 @@ def test_add_invalid_url_sends_notification(
         - By POST to "/utubs/<int:utub_id>/urls" where "utub_id" is an integer representing UTub ID
     THEN ensure that the server responds with a 400 HTTP status code and a notification is sent
     """
-    notification_sent = threading.Event()
-
-    def mock_post_with_event(*args, **kwargs):
-        mock_response = type("MockResponse", (), {"status_code": 200})()
-        notification_sent.set()  # Signal that the request was made
-        return mock_response
-
-    mock_request_post.side_effect = mock_post_with_event
     client, csrf_token, _, app = login_first_user_without_register
 
     with app.app_context():
@@ -3659,10 +3649,17 @@ def test_add_invalid_url_sends_notification(
     )
 
     # Wait for notification to be sent (with timeout)
-    assert notification_sent.wait(timeout=5.0), (
+    assert hub_activity.sent.wait(timeout=5.0), (
         "Notification was not sent within timeout"
     )
 
     assert add_url_response.status_code == 400
 
-    mock_request_post.assert_called_once()
+    assert len(hub_activity.bodies) == 1
+    assert hub_activity.urls[0].endswith("/v1/messages")
+    body = hub_activity.bodies[0]
+    assert body["channel"] == "activity"
+    assert body["idempotency_key"].startswith("activity:")
+    assert body["display"]["body"] == (
+        "Unexpected exception validating AAAA | Exception=Unknown exception"
+    )

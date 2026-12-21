@@ -1,4 +1,3 @@
-import threading
 from unittest import mock
 
 import ada_url
@@ -3574,11 +3573,10 @@ def test_update_url_with_invalid_form_log(
     assert is_string_in_logs("Missing JSON body", caplog.records)
 
 
-@mock.patch("backend.extensions.notifications.notifications.requests.post")
 @mock.patch("backend.extensions.url_validation.url_validator.UrlValidator.validate_url")
 def test_update_url_unknown_exception_sends_notification(
     mock_validate_url,
-    mock_request_post,
+    hub_activity,
     add_one_url_and_all_users_to_each_utub_with_all_tags,
     login_first_user_without_register,
 ):
@@ -3590,14 +3588,6 @@ def test_update_url_unknown_exception_sends_notification(
             URL_FORM.URL_STRING: String of URL to add that contains an invalid URL
     THEN verify that server sends back a 400 HTTP status code and a notification is sent
     """
-    notification_sent = threading.Event()
-
-    def mock_post_with_event(*args, **kwargs):
-        mock_response = type("MockResponse", (), {"status_code": 200})()
-        notification_sent.set()  # Signal that the request was made
-        return mock_response
-
-    mock_request_post.side_effect = mock_post_with_event
     mock_validate_url.side_effect = Exception
     client, csrf_token_string, _, app = login_first_user_without_register
 
@@ -3624,13 +3614,20 @@ def test_update_url_unknown_exception_sends_notification(
     )
 
     # Wait for notification to be sent (with timeout)
-    assert notification_sent.wait(timeout=5.0), (
+    assert hub_activity.sent.wait(timeout=5.0), (
         "Notification was not sent within timeout"
     )
 
     assert update_url_string_form.status_code == 400
 
-    mock_request_post.assert_called_once()
+    assert len(hub_activity.bodies) == 1
+    assert hub_activity.urls[0].endswith("/v1/messages")
+    body = hub_activity.bodies[0]
+    assert body["channel"] == "activity"
+    assert body["idempotency_key"].startswith("activity:")
+    assert body["display"]["body"] == (
+        "Unexpected exception validating AAAAA | Exception="
+    )
 
 
 @pytest.mark.parametrize(

@@ -1,4 +1,3 @@
-import threading
 from unittest import mock
 from urllib.parse import urlparse
 
@@ -187,31 +186,20 @@ def test_valid_token_generated_on_user_register(
         )
 
 
-@mock.patch("backend.extensions.notifications.notifications.requests.post")
 @mock.patch.object(EmailSender, "send_account_email_confirmation")
 def test_token_validates_user(
-    mock_send_confirmation, mock_request_post, app, load_register_page
+    mock_send_confirmation, hub_activity, app, load_register_page
 ):
     """
     GIVEN a user trying to register via the register page
     WHEN they register and click on the link received in their email
     THEN ensure their email is validated and they are logged in and token to the home page
     """
-    # Register now sends the confirmation email server-side through the same
-    # global requests.post mailjet uses; stub that send so the welcome
-    # notification dispatched on validation is the only requests.post counted.
+    # Register sends the confirmation email server-side; stub that send so the
+    # welcome notification dispatched on validation is the only hub POST counted.
     ok_response = Response()
     ok_response.status_code = 200
     mock_send_confirmation.return_value = ok_response
-
-    notification_sent = threading.Event()
-
-    def mock_post_with_event(*args, **kwargs):
-        mock_response = type("MockResponse", (), {"status_code": 200})()
-        notification_sent.set()  # Signal that the request was made
-        return mock_response
-
-    mock_request_post.side_effect = mock_post_with_event
 
     client, csrf_token = load_register_page
 
@@ -233,7 +221,7 @@ def test_token_validates_user(
     )
 
     # Wait for notification to be sent (with timeout)
-    assert notification_sent.wait(timeout=5.0), (
+    assert hub_activity.sent.wait(timeout=5.0), (
         "Notification was not sent within timeout"
     )
 
@@ -241,7 +229,11 @@ def test_token_validates_user(
     assert response.history[0].status_code == 302
     assert response.history[0].location == url_for(ROUTES.UTUBS.HOME)
     assert response.status_code == 200
-    mock_request_post.assert_called_once()
+    assert len(hub_activity.bodies) == 1
+    body = hub_activity.bodies[0]
+    assert body["channel"] == "activity"
+    assert body["idempotency_key"].startswith("activity:")
+    assert body["display"]["body"].startswith("Welcome! New user:")
 
     # Ensure user logged in
     assert current_user.get_id() == user.get_id()
@@ -255,11 +247,10 @@ def test_token_validates_user(
         assert user.email_validated and user.email_confirm is None
 
 
-@mock.patch("backend.extensions.notifications.notifications.requests.post")
 @mock.patch.object(EmailSender, "send_account_email_confirmation")
 def test_token_validates_user_records_email_verified_metric(
     mock_send_confirmation,
-    mock_request_post,
+    hub_activity,
     metrics_enabled_app,
     provide_metrics_redis,
     app,
@@ -271,20 +262,10 @@ def test_token_validates_user_records_email_verified_metric(
     THEN the email is validated AND exactly one EMAIL_VERIFIED counter key
         is written to the metrics Redis DB.
     """
-    # Isolate the register-time server-side confirmation send from the global
-    # requests.post the welcome notification uses (see test_token_validates_user).
+    # Isolate the register-time confirmation send (see test_token_validates_user).
     ok_response = Response()
     ok_response.status_code = 200
     mock_send_confirmation.return_value = ok_response
-
-    notification_sent = threading.Event()
-
-    def mock_post_with_event(*args, **kwargs):
-        mock_response = type("MockResponse", (), {"status_code": 200})()
-        notification_sent.set()
-        return mock_response
-
-    mock_request_post.side_effect = mock_post_with_event
 
     client, csrf_token = load_register_page
 
@@ -307,7 +288,7 @@ def test_token_validates_user_records_email_verified_metric(
         url_for(ROUTES.SPLASH.VALIDATE_EMAIL, token=user_token), follow_redirects=True
     )
 
-    assert notification_sent.wait(timeout=5.0)
+    assert hub_activity.sent.wait(timeout=5.0)
     assert response.status_code == 200
     assert count_counter_keys(provide_metrics_redis, EventName.EMAIL_VERIFIED) == 1
 

@@ -33,8 +33,6 @@ services:
       - POSTGRES_USER
       - POSTGRES_PASSWORD
       - REDIS_PASSWORD
-      - NOTIFICATION_URL
-      - CONTACT_US_URL
       - GOOGLE_OAUTH_CLIENT_ID
       - GOOGLE_OAUTH_CLIENT_SECRET
       - GITHUB_OAUTH_CLIENT_ID
@@ -163,10 +161,6 @@ secrets:
     file: ./secrets/REDIS_PASSWORD
   SECRET_KEY:
     file: ./secrets/SECRET_KEY
-  NOTIFICATION_URL:
-    file: ./secrets/NOTIFICATION_URL
-  CONTACT_US_URL:
-    file: ./secrets/CONTACT_US_URL
   GOOGLE_OAUTH_CLIENT_ID:
     file: ./secrets/GOOGLE_OAUTH_CLIENT_ID
   GOOGLE_OAUTH_CLIENT_SECRET:

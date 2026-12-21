@@ -7,8 +7,6 @@ at validation, the user is validated and logged in, and the redirect goes to
 
 import threading
 from html import unescape
-from typing import Any, Generator
-from unittest import mock
 from urllib.parse import urlparse
 
 import pytest
@@ -61,24 +59,14 @@ def _identity(index: int) -> dict[str, str]:
 
 
 @pytest.fixture
-def notified(monkeypatch) -> Generator[threading.Event, None, None]:
-    """Stub the confirmation send and the welcome notification POST.
+def notified(monkeypatch, hub_activity) -> threading.Event:
+    """Stub the confirmation send and capture the welcome notification hub POST.
 
-    Yields an event set whenever the welcome notification (sent from a thread on a
+    Returns an event set whenever the welcome notification (sent from a thread on a
     successful validation) is dispatched.
     """
     patch_email_confirmation_spy(monkeypatch)
-    event = threading.Event()
-
-    def _post(*args: Any, **kwargs: Any) -> object:
-        event.set()
-        return type("MockResponse", (), {"status_code": 200})()
-
-    with mock.patch(
-        "backend.extensions.notifications.notifications.requests.post",
-        side_effect=_post,
-    ):
-        yield event
+    return hub_activity.sent
 
 
 def _token_of(app: Flask, invite_id: int) -> str:
