@@ -593,6 +593,7 @@ const appConfig = {
       "Anyone who has this link will no longer be able to open it. It would otherwise expire on {date}.",
     SHORT_LINK_SHORT_LINKS_DISABLED:
       "Short links are turned off for this UTub.",
+    CONTACT_SENDING: "Sending...",
     INVITE_LINK_PANEL_LOADING: "Loading invite link…",
     INVITE_LINK_PANEL_LOAD_FAILED: "Couldn't load the invite link.",
     INVITE_LINK_PANEL_TRY_AGAIN: "Try again",

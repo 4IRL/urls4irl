@@ -28,6 +28,7 @@ from backend.utils.strings.admin_portal_strs import (
     ADMIN_ACTION_STRINGS,
     WEBHOOK_CLIENT_STRINGS,
 )
+from backend.utils.strings.contact_strs import CONTACT_SENDING
 from backend.utils.strings.form_strs import MAY_HAVE_ALREADY_BEEN_DELETED
 from backend.utils.strings.invite_link_strs import INVITE_LINK_PANEL
 from backend.utils.strings.json_strs import NOT_AUTHORIZED
@@ -1135,6 +1136,8 @@ class STRINGS:
     SHORT_LINK_REVOKE_CONFIRM_TITLE = SHORT_LINK_UI.REVOKE_CONFIRM_TITLE
     SHORT_LINK_REVOKE_CONFIRM_BODY = SHORT_LINK_UI.REVOKE_CONFIRM_BODY
     SHORT_LINK_SHORT_LINKS_DISABLED = SHORT_LINK_UI.SHORT_LINKS_DISABLED
+    # Contact form — read by contact.ts.
+    CONTACT_SENDING = CONTACT_SENDING
     # Members-deck invite link panel — read by members/invite-link-panel.ts.
     INVITE_LINK_PANEL_LOADING = INVITE_LINK_PANEL.LOADING
     INVITE_LINK_PANEL_LOAD_FAILED = INVITE_LINK_PANEL.LOAD_FAILED
@@ -2685,6 +2688,8 @@ def generate_strings_js() -> dict[str, str]:
         "SHORT_LINK_REVOKE_CONFIRM_TITLE": CONSTANTS.STRINGS.SHORT_LINK_REVOKE_CONFIRM_TITLE,
         "SHORT_LINK_REVOKE_CONFIRM_BODY": CONSTANTS.STRINGS.SHORT_LINK_REVOKE_CONFIRM_BODY,
         "SHORT_LINK_SHORT_LINKS_DISABLED": CONSTANTS.STRINGS.SHORT_LINK_SHORT_LINKS_DISABLED,
+        # Contact form (contact.ts)
+        "CONTACT_SENDING": CONSTANTS.STRINGS.CONTACT_SENDING,
         # Invite link panel (members/invite-link-panel.ts)
         "INVITE_LINK_PANEL_LOADING": CONSTANTS.STRINGS.INVITE_LINK_PANEL_LOADING,
         "INVITE_LINK_PANEL_LOAD_FAILED": CONSTANTS.STRINGS.INVITE_LINK_PANEL_LOAD_FAILED,

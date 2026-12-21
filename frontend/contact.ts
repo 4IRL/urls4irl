@@ -36,7 +36,7 @@ export function showBanner(
   type: string,
 ): void {
   $banner
-    .removeClass("hidden alert-success alert-danger")
+    .removeClass("hidden alert-success alert-danger alert-secondary")
     .addClass(`alert-${type}`)
     .text(message);
 }
@@ -70,15 +70,27 @@ export function handleContactSubmit(
   $form: JQuery,
 ): void {
   event.preventDefault();
+  if ($form.attr("aria-busy") === "true") return;
   emit({ event: UI_EVENTS.UI_CONTACT_SUBMIT });
 
   const $banner = $form.find("#Banner");
   const $submitBtn = $form.find("#submit");
   const subject = $form.find("#subject").val();
   const content = $form.find("#content").val();
+  const originalLabel = $submitBtn.val();
+
+  const clearInFlight = (): void => {
+    $form.removeAttr("aria-busy");
+    $submitBtn.removeAttr("aria-disabled");
+    $submitBtn.val(originalLabel ?? "");
+    $banner.addClass("hidden").removeClass("alert-secondary");
+  };
 
   clearFieldErrors($form);
-  $banner.addClass("hidden");
+  $form.attr("aria-busy", "true");
+  $submitBtn.attr("aria-disabled", "true");
+  $submitBtn.val(APP_CONFIG.strings.CONTACT_SENDING);
+  showBanner($banner, APP_CONFIG.strings.CONTACT_SENDING, "secondary");
 
   const contactRequest = $.ajax({
     url: APP_CONFIG.routes.contactUs,
@@ -88,11 +100,13 @@ export function handleContactSubmit(
   });
 
   contactRequest.done((response) => {
+    clearInFlight();
     showBanner($banner, response.message, "success");
     startSubmitCountdown($submitBtn, 5);
   });
 
   contactRequest.fail((xhr) => {
+    clearInFlight();
     if (xhr.responseJSON === undefined) {
       if (
         xhr.getResponseHeader("Content-Type") === "text/html; charset=utf-8"
