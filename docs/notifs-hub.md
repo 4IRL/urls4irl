@@ -85,7 +85,7 @@ The web app's two notification senders (`backend/extensions/notifications/notifi
   - **No prune** runs on any prelude outcome or when the directory is missing. A `malformed=` count from the web files is reported on both web lane lines.
   - **Catch-all:** the `main()` catch-all deliberately stays a single `lane=ops op=tally ... outcome=error` line; an unexpected exception can hide the web lanes for that week. Exit stays `0`.
 - **Synthetic check:** `flask utils notifs-activity-test` sends `TEST: activity lane cutover` synchronously and exits 0 only when accepted. On prod bare `flask` is not on the PATH and the app crashes without the secrets, so export them and activate the venv first: `docker exec -u 1001 u4i-prod-flask bash -c 'for f in /run/secrets/*; do export "$(basename $f)=$(cat $f)"; done; . /code/venv/bin/activate; flask utils notifs-activity-test; echo "rc=$?"'`. Confirm delivery with `--key activity:<key>` (see "Running it" above). For contact, submit the contact form on the deployed site and read the `lane=contact` line and the destination in the hub delivery log.
-- **Rollback:** revert the change and redeploy. Deploy workflows still write the old webhook secret files; nothing reads them (cleanup is notifs-adoption Step 9).
+- **Rollback:** revert the change and redeploy. The deploy workflows no longer pass or write the old webhook secrets (`NOTIFICATION_URL`, `CONTACT_US_URL`), so a revert needs those secrets and the deploy lines restored.
 
 ## Failure meanings
 

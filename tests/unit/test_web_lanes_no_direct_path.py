@@ -25,6 +25,7 @@ REPO_ROOT: Path = Path(__file__).resolve().parents[2]
 DOCKER_DIR: Path = REPO_ROOT / "docker"
 BACKEND_DIR: Path = REPO_ROOT / "backend"
 TESTS_DIR: Path = REPO_ROOT / "tests"
+WORKFLOWS_DIR: Path = REPO_ROOT / ".github" / "workflows"
 
 WEBHOOK_ENV_NAMES: tuple[str, ...] = ("NOTIFICATION_URL", "CONTACT_US_URL")
 
@@ -135,6 +136,28 @@ def test_web_service_lists_neither_webhook_secret(compose_name: str):
         assert name not in secrets, name
         assert name not in _service_env_names(web), name
         assert name not in compose.get("secrets", {}), name
+
+
+@pytest.mark.skipif(
+    not WORKFLOWS_DIR.is_dir(),
+    reason=".github/ is not copied into the web image; runs on the host and in CI",
+)
+def test_no_workflow_references_the_webhook_secrets():
+    """
+    GIVEN every GitHub workflow
+    WHEN its text is scanned
+    THEN none names a webhook env or its repo secret, so deploys write no webhook files.
+    """
+    workflows = sorted(WORKFLOWS_DIR.glob("*.yml"))
+    assert workflows
+    offenders = [
+        f"{path.name}:{name}"
+        for path in workflows
+        for name in (*WEBHOOK_ENV_NAMES, "NOTIFICATION_URL_INF", "CONTACT_US_URL_INF")
+        if name in path.read_text()
+    ]
+
+    assert offenders == []
 
 
 @needs_docker_dir

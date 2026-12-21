@@ -31,10 +31,6 @@ on:
         required: true
       BASE_EMAIL:
         required: true
-      NOTIFICATION_URL:
-        required: true
-      CONTACT_US_URL:
-        required: true
       DEV_GOOGLE_OAUTH_CLIENT_ID:
         required: false
       DEV_GOOGLE_OAUTH_CLIENT_SECRET:
@@ -99,7 +95,6 @@ jobs:
               POSTGRES_DB=${{ secrets.DEV_DB_NAME }}
               POSTGRES_PASSWORD=${{ secrets.DEV_DB_PASSWORD }}
               SECRET_KEY=$KEY
-              NOTIFICATION_URL="false"
               GOOGLE_OAUTH_CLIENT_ID=${{ secrets.DEV_GOOGLE_OAUTH_CLIENT_ID }}
               GOOGLE_OAUTH_CLIENT_SECRET=${{ secrets.DEV_GOOGLE_OAUTH_CLIENT_SECRET }}
               GITHUB_OAUTH_CLIENT_ID=${{ secrets.DEV_GITHUB_OAUTH_CLIENT_ID }}
@@ -121,8 +116,6 @@ jobs:
               chmod 700 ./secrets/;
               echo "${{ secrets.MAILJET_API_KEY }}" > ./secrets/MAILJET_API_KEY;
               echo "${{ secrets.MAILJET_SECRET_KEY }}" > ./secrets/MAILJET_SECRET_KEY;
-              echo "${{ secrets.NOTIFICATION_URL }}" > ./secrets/NOTIFICATION_URL;
-              echo "${{ secrets.CONTACT_US_URL }}" > ./secrets/CONTACT_US_URL;
               echo "${{ secrets.BASE_EMAIL }}" > ./secrets/BASE_EMAIL;
               echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin;
               echo "[$(date -u +%T)] compose pull";

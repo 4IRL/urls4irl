@@ -35,10 +35,6 @@ on:
         required: true
       SECRET_KEY:
         required: true
-      NOTIFICATION_URL:
-        required: true
-      CONTACT_US_URL:
-        required: true
       CF_R2_ACCESS_KEY:
         required: true
       CF_R2_SECRET_KEY:
@@ -162,8 +158,6 @@ jobs:
               echo "${{ secrets.MAILJET_API_KEY }}" > ./secrets/MAILJET_API_KEY;
               echo "${{ secrets.MAILJET_SECRET_KEY }}" > ./secrets/MAILJET_SECRET_KEY;
               echo "${{ secrets.BASE_EMAIL }}" > ./secrets/BASE_EMAIL;
-              echo "${{ secrets.NOTIFICATION_URL }}" > ./secrets/NOTIFICATION_URL;
-              echo "${{ secrets.CONTACT_US_URL }}" > ./secrets/CONTACT_US_URL;
               echo "${{ secrets.PROD_GOOGLE_OAUTH_CLIENT_ID }}" > ./secrets/GOOGLE_OAUTH_CLIENT_ID;
               echo "${{ secrets.PROD_GOOGLE_OAUTH_CLIENT_SECRET }}" > ./secrets/GOOGLE_OAUTH_CLIENT_SECRET;
               echo "${{ secrets.PROD_GITHUB_OAUTH_CLIENT_ID }}" > ./secrets/GITHUB_OAUTH_CLIENT_ID;
