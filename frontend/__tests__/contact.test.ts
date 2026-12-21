@@ -256,6 +256,120 @@ describe("contact form AJAX submission", () => {
   });
 });
 
+describe("contact form in-flight busy state", () => {
+  const SENDING = "Sending...";
+  let ajaxSpy: ReturnType<typeof vi.spyOn>;
+  let mockDeferred: ReturnType<typeof createMockJqXHR>;
+  let $form: JQuery;
+
+  const submit = (): void => {
+    const fakeEvent = {
+      preventDefault: vi.fn(),
+    } as unknown as JQuery.TriggeredEvent;
+    handleContactSubmit(fakeEvent, $form);
+  };
+
+  const rejectWith = (
+    status: number,
+    contentType: string,
+    responseJSON?: object,
+  ): void => {
+    mockDeferred.reject(
+      {
+        status,
+        responseText: "<html>x</html>",
+        responseJSON,
+        getResponseHeader: vi.fn().mockReturnValue(contentType),
+      },
+      "error",
+      "err",
+    );
+  };
+
+  beforeEach(() => {
+    document.body.innerHTML = CONTACT_FORM_HTML;
+    vi.clearAllMocks();
+    mockDeferred = createMockJqXHR();
+    ajaxSpy = vi.spyOn($, "ajax").mockReturnValue(mockDeferred);
+    $form = $("#ContactForm");
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it("marks the form busy while the request is pending", () => {
+    submit();
+    const $btn = $form.find("#submit");
+    const $banner = $form.find("#Banner");
+    expect($form.attr("aria-busy")).toBe("true");
+    expect($btn.attr("aria-disabled")).toBe("true");
+    expect($btn.prop("disabled")).toBe(false);
+    expect($btn.val()).toBe(SENDING);
+    expect($banner.text()).toBe(SENDING);
+    expect($banner.hasClass("hidden")).toBe(false);
+    expect($banner.hasClass("alert-secondary")).toBe(true);
+  });
+
+  it("ignores a second submit while pending", () => {
+    submit();
+    submit();
+    expect(ajaxSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the busy state on success and restores the label after the countdown", () => {
+    vi.useFakeTimers();
+    submit();
+    mockDeferred.resolve({ message: "Sent! Thanks for reaching out." });
+    const $btn = $form.find("#submit");
+    const $banner = $form.find("#Banner");
+    expect($form.attr("aria-busy")).toBeUndefined();
+    expect($btn.attr("aria-disabled")).toBeUndefined();
+    expect($btn.prop("disabled")).toBe(true);
+    expect($btn.val()).toBe("Submitted! Please wait 5s...");
+    expect($banner.hasClass("alert-secondary")).toBe(false);
+    expect($banner.text()).toBe("Sent! Thanks for reaching out.");
+    vi.advanceTimersByTime(5000);
+    expect($btn.val()).toBe("Submit");
+    expect($btn.prop("disabled")).toBe(false);
+  });
+
+  it.each([
+    ["403 HTML", 403, "text/html; charset=utf-8", undefined],
+    ["429 HTML", 429, "text/html; charset=utf-8", undefined],
+    ["non-JSON response", 500, "text/plain", undefined],
+    ["JSON message", 500, "application/json", { message: "Nope" }],
+  ])("clears the busy state on failure: %s", (_name, status, type, json) => {
+    submit();
+    rejectWith(status, type, json);
+    const $btn = $form.find("#submit");
+    expect($form.attr("aria-busy")).toBeUndefined();
+    expect($btn.attr("aria-disabled")).toBeUndefined();
+    expect($btn.val()).toBe("Submit");
+    expect($form.find("#Banner").hasClass("alert-secondary")).toBe(false);
+  });
+
+  it("hides the in-flight banner on 400 field errors", () => {
+    submit();
+    rejectWith(400, "application/json", { errors: { subject: ["Required"] } });
+    const $banner = $form.find("#Banner");
+    expect($form.attr("aria-busy")).toBeUndefined();
+    expect($form.find("#submit").val()).toBe("Submit");
+    expect($banner.hasClass("hidden")).toBe(true);
+    expect($banner.hasClass("alert-secondary")).toBe(false);
+  });
+
+  it("accepts a new submit after a failure", () => {
+    submit();
+    rejectWith(500, "text/plain");
+    mockDeferred = createMockJqXHR();
+    ajaxSpy.mockReturnValue(mockDeferred);
+    submit();
+    expect(ajaxSpy).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("contact module — metrics client initialization", () => {
   it("calls initMetricsClient on DOM ready", async () => {
     // Re-import the contact module after clearing the mock so we can verify

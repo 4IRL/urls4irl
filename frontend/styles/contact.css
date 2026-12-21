@@ -13,6 +13,11 @@ input[type="submit"] {
     color: black;
 }
 
+#submit[aria-disabled="true"] {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
 
 h4 {
     color: var(--grayBadgeSelection);
