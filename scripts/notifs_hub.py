@@ -47,6 +47,17 @@ Ops alerts (``lane=ops``):
   UNBOUNDED: nothing prunes it, an operator may trim old lines by hand. The
   directory is never created and a write failure is logged, never raised.
 
+Web lanes (the module is also imported by ``backend`` as ``scripts.notifs_hub``):
+- ``KNOWN_CHANNELS`` is ``ops``, ``activity`` and ``contact``; the channel is the lane
+  and any other channel is refused locally (``error``, no request, stderr line only).
+- ``wait_seconds`` 1..10 sends ``?wait=<n>`` (``timeout_seconds`` must exceed it) and
+  ``SendResult.delivery_states`` carries the parsed ``deliveries[].state`` of every
+  202 (``()`` otherwise); a waited line adds ``delivery_states=`` before ``error=``.
+- Sends on ``activity``/``contact`` append to the daily web ledger
+  ``WEB_SEND_LEDGER_DIR/notifs-web-sends-<UTC date>.log`` (``web_send_ledger_path``),
+  never to ``OPS_SEND_LEDGER``; ``ledger=False`` keeps a line on stderr only.
+  ``hub_enabled()`` is the exact ``PRODUCTION == "true"`` check.
+
 CLI: ``python notifs_hub.py ping <check> [--fail]`` always exits 0.
 """
 
@@ -62,6 +73,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 from types import ModuleType
 from typing import Any, NamedTuple
@@ -100,6 +112,10 @@ CONTAINER_ENVIRONMENT_FILE: str = "/app/container_environment"
 DEFAULT_TIMEOUT_SECONDS: float = 10.0
 MASK: str = "***"
 OPS_SEND_LEDGER: Path = Path("/app/workflow_logs/notifs-ops-sends.log")
+WEB_SEND_LEDGER_DIR: Path = Path("/app/volume/logs")
+KNOWN_CHANNELS: frozenset[str] = frozenset({"ops", "activity", "contact"})
+WEB_LANES: frozenset[str] = frozenset({"activity", "contact"})
+MAX_WAIT_SECONDS: int = 10
 DISPLAY_BODY_MAX_BYTES: int = 4096
 ELLIPSIS: str = "…"
 _ACCEPTED_STATUSES: frozenset[str] = frozenset({"pending", "delivered"})
@@ -279,6 +295,7 @@ def safe_ping(
 class SendResult(NamedTuple):
     accepted: bool
     outcome: str
+    delivery_states: tuple[str, ...] = ()
 
 
 class LookupResult(NamedTuple):
@@ -295,7 +312,7 @@ class _Prelude(NamedTuple):
 
 def _prelude() -> _Prelude:
     """Gate, credentials and base URL checks, in the fixed order."""
-    if _resolve_env("PRODUCTION") != "true":
+    if not hub_enabled():
         return _Prelude(None, "", "skip", "")
     credentials: Credentials | None = None
     key_dir_value = _resolve_env("NOTIFS_KEY_DIR")
@@ -340,9 +357,38 @@ def _line_error(error: str) -> str:
     return _CONTROL_RE.sub(" ", error)
 
 
-def _write_ops_line(
+def web_send_ledger_path(ts: int) -> Path:
+    """The web send ledger file for the UTC date of ``ts``."""
+    date = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
+    return WEB_SEND_LEDGER_DIR / f"notifs-web-sends-{date}.log"
+
+
+def _ledger_path_for(lane: str, ts: int) -> Path | None:
+    """The ledger a send on ``lane`` is appended to (``None``: stderr only)."""
+    if lane == "ops":
+        return OPS_SEND_LEDGER
+    if lane in WEB_LANES:
+        return web_send_ledger_path(ts)
+    return None
+
+
+def _wait_is_valid(wait_seconds: int, timeout_seconds: float) -> bool:
+    if isinstance(wait_seconds, bool) or not isinstance(wait_seconds, int):
+        return False
+    if wait_seconds == 0:
+        return True
+    return 1 <= wait_seconds <= MAX_WAIT_SECONDS and timeout_seconds > wait_seconds
+
+
+def hub_enabled() -> bool:
+    """True only when ``PRODUCTION`` is exactly ``"true"`` (the client's one gate)."""
+    return _resolve_env("PRODUCTION") == "true"
+
+
+def _write_lane_line(
     *,
     op: str,
+    lane: str,
     channel: str,
     kind: str,
     idempotency_key: str,
@@ -350,28 +396,40 @@ def _write_ops_line(
     started: float,
     error: str,
     secrets: tuple[str, ...],
+    delivery_states: tuple[str, ...] | None = None,
+    ledger: bool = True,
 ) -> None:
-    """Log one ``lane=ops`` line; production sends are also appended to the ledger."""
+    """Log one line for ``lane``; sends on a known lane are also ledgered."""
+    ts = int(time.time())
+    lane_token = _token(lane)
+    states_token = (
+        ""
+        if delivery_states is None
+        else f"delivery_states={','.join(delivery_states) or 'none'} "
+    )
     line = (
-        f"notifs_hub lane=ops op={op} ts={int(time.time())} "
+        f"notifs_hub lane={lane_token} op={op} ts={ts} "
         f"channel={_token(channel)} kind={_token(kind)} "
         f"idempotency_key={_token(idempotency_key)} path=hub outcome={outcome} "
         f"duration_ms={int((time.monotonic() - started) * 1000)} "
-        f"error={_line_error(_mask(error, secrets))}"
+        f"{states_token}error={_line_error(_mask(error, secrets))}"
     )
     try:
         print(line, file=sys.stderr)
     except OSError, ValueError:
         pass  # a closed stderr must not cost the ledger line
-    if op != "send" or outcome == "skip":
+    if op != "send" or outcome == "skip" or not ledger:
+        return
+    ledger_path = _ledger_path_for(lane, ts)
+    if ledger_path is None:
         return
     try:
-        with open(OPS_SEND_LEDGER, "a", encoding="utf-8") as ledger:
-            ledger.write(line + "\n")
+        with open(ledger_path, "a", encoding="utf-8") as ledger_file:
+            ledger_file.write(line + "\n")
     except OSError as ledger_error:
         print(
-            f"notifs_hub lane=ops op=ledger outcome=error ts={int(time.time())} "
-            f"error={_line_error(_mask(str(ledger_error), secrets))}",
+            f"notifs_hub lane={lane_token} op=ledger outcome=error ts={ts} "
+            f"{states_token}error={_line_error(_mask(str(ledger_error), secrets))}",
             file=sys.stderr,
         )
 
@@ -413,6 +471,7 @@ def _send_once(
     kind: str,
     channel: str,
     timeout_seconds: float,
+    wait_seconds: int,
     secrets_box: list[str],
 ) -> tuple[SendResult, str]:
     prelude = _prelude()
@@ -422,6 +481,10 @@ def _send_once(
         return SendResult(False, prelude.outcome), prelude.error
     credentials = prelude.credentials
     assert credentials is not None
+    if channel not in KNOWN_CHANNELS:
+        return SendResult(False, "error"), "unknown channel"
+    if not _wait_is_valid(wait_seconds, timeout_seconds):
+        return SendResult(False, "error"), "invalid wait or timeout"
     if not _IDEMPOTENCY_KEY_RE.fullmatch(idempotency_key):
         return SendResult(False, "error"), "invalid idempotency_key"
     body_text = _scrub_text(text)
@@ -434,8 +497,9 @@ def _send_once(
         "payload": {"kind": kind},
         "display": {"body": body_text},
     }
+    wait_query = f"?wait={wait_seconds}" if wait_seconds else ""
     request = urllib.request.Request(
-        prelude.base_url + "/v1/messages",
+        prelude.base_url + "/v1/messages" + wait_query,
         data=json.dumps(body).encode("utf-8"),
         method="POST",
         headers={**_headers(credentials), "Content-Type": "application/json"},
@@ -448,14 +512,27 @@ def _send_once(
         return SendResult(False, f"http_{status}"), ""
     message = parsed.get("message")
     message_status = message.get("status") if isinstance(message, dict) else None
+    states = _parse_delivery_states(message)
     if not isinstance(message_status, str) or not message_status:
-        return SendResult(False, "status_unknown"), ""
+        return SendResult(False, "status_unknown", states), ""
     if message_status == "unrouted":
-        return SendResult(False, "unrouted"), ""
+        return SendResult(False, "unrouted", states), ""
     if message_status in _ACCEPTED_STATUSES:
         duplicate = parsed.get("duplicate") is True
-        return SendResult(True, "duplicate" if duplicate else "ok"), ""
-    return SendResult(False, f"status_{message_status}"), ""
+        return SendResult(True, "duplicate" if duplicate else "ok", states), ""
+    return SendResult(False, f"status_{message_status}", states), ""
+
+
+def _parse_delivery_states(message: Any) -> tuple[str, ...]:
+    """The ``deliveries[].state`` strings of a hub message (``()`` if absent)."""
+    deliveries = message.get("deliveries") if isinstance(message, dict) else None
+    if not isinstance(deliveries, list):
+        return ()
+    return tuple(
+        delivery["state"]
+        for delivery in deliveries
+        if isinstance(delivery, dict) and isinstance(delivery.get("state"), str)
+    )
 
 
 def send_message(
@@ -465,8 +542,14 @@ def send_message(
     kind: str,
     channel: str = "ops",
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    wait_seconds: int = 0,
+    ledger: bool = True,
 ) -> SendResult:
-    """POST an alert to the hub; never raises (every failure is a logged outcome)."""
+    """POST a message to the hub; never raises (every failure is a logged outcome).
+
+    ``wait_seconds`` 1..10 adds ``?wait=<n>`` (the timeout must exceed it); ``ledger=False``
+    keeps the log line on stderr only.
+    """
     started = time.monotonic()
     secrets_box: list[str] = []
     error = ""
@@ -477,14 +560,18 @@ def send_message(
             kind=kind,
             channel=channel,
             timeout_seconds=timeout_seconds,
+            wait_seconds=wait_seconds,
             secrets_box=secrets_box,
         )
     except Exception as exc:  # noqa: BLE001 - an alert send must never raise
         outcome, error = _classify_exception(exc)
         result = SendResult(False, outcome)
     try:
-        _write_ops_line(
+        _write_lane_line(
             op="send",
+            lane=channel,
+            ledger=ledger,
+            delivery_states=result.delivery_states if wait_seconds > 0 else None,
             channel=channel,
             kind=kind,
             idempotency_key=idempotency_key,
@@ -499,7 +586,7 @@ def send_message(
 
 
 def _lookup_once(
-    *, idempotency_key: str, timeout_seconds: float, secrets_box: list[str]
+    *, idempotency_key: str, timeout_seconds: float, lane: str, secrets_box: list[str]
 ) -> tuple[LookupResult, str]:
     prelude = _prelude()
     if prelude.credentials is not None:
@@ -508,6 +595,8 @@ def _lookup_once(
         return LookupResult(prelude.outcome, ()), prelude.error
     credentials = prelude.credentials
     assert credentials is not None
+    if lane not in KNOWN_CHANNELS:
+        return LookupResult("error", ()), "unknown lane"
     query = urllib.parse.urlencode(
         {"app_id": APP_ID, "idempotency_key": idempotency_key}
     )
@@ -527,19 +616,14 @@ def _lookup_once(
         raise
     if status != 200:
         return LookupResult(f"http_{status}", ()), ""
-    message = parsed.get("message")
-    deliveries = message.get("deliveries") if isinstance(message, dict) else None
-    states: list[str] = []
-    if isinstance(deliveries, list):
-        for delivery in deliveries:
-            state = delivery.get("state") if isinstance(delivery, dict) else None
-            if isinstance(state, str):
-                states.append(state)
-    return LookupResult("ok", tuple(states)), ""
+    return LookupResult("ok", _parse_delivery_states(parsed.get("message"))), ""
 
 
 def lookup_message(
-    idempotency_key: str, *, timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+    idempotency_key: str,
+    *,
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    lane: str = "ops",
 ) -> LookupResult:
     """Look a sent message up by its idempotency key; never raises."""
     started = time.monotonic()
@@ -549,14 +633,16 @@ def lookup_message(
         result, error = _lookup_once(
             idempotency_key=idempotency_key,
             timeout_seconds=timeout_seconds,
+            lane=lane,
             secrets_box=secrets_box,
         )
     except Exception as exc:  # noqa: BLE001 - a lookup must never raise
         outcome, error = _classify_exception(exc)
         result = LookupResult(outcome, ())
     try:
-        _write_ops_line(
+        _write_lane_line(
             op="lookup",
+            lane=lane,
             channel="-",
             kind="-",
             idempotency_key=idempotency_key,

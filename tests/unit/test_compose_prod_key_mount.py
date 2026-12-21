@@ -13,6 +13,8 @@ from typing import Any
 import pytest
 import yaml
 
+from scripts import notifs_hub
+
 pytestmark = pytest.mark.unit
 
 REPO_ROOT: Path = Path(__file__).resolve().parents[2]
@@ -52,6 +54,16 @@ def test_service_has_hub_env_entries(service_name: str):
     environment = _services(PROD_COMPOSE_FILE)[service_name]["environment"]
     assert environment.count("NOTIFS_BASE_URL=https://notifs-delivery.4irl.app") == 1
     assert environment.count("NOTIFS_KEY_DIR=/run/notifs") == 1
+
+
+def test_web_mounts_the_shared_log_volume_under_the_web_ledger_dir():
+    """
+    GIVEN the prod compose file
+    WHEN the web volumes are read
+    THEN app_logs is mounted at /app/volume, the parent of the web send ledger dir.
+    """
+    assert "app_logs:/app/volume" in _mounts(_services(PROD_COMPOSE_FILE)["web"])
+    assert notifs_hub.WEB_SEND_LEDGER_DIR.parent == Path("/app/volume")
 
 
 def test_no_other_prod_service_mounts_the_key_dir():
