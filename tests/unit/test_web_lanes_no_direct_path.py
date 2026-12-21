@@ -2,8 +2,9 @@
 
 The activity and contact lanes go through the notification hub
 (`scripts/notifs_hub.py`). These tests scan the web sources and compose files for
-any leftover of the old direct sender. The `docker/` tree is not copied into the
-`web` image, so the checks that read it skip there and run on the host and in CI.
+any leftover of the old direct sender, and the GitHub workflows for the webhook
+secrets. The `docker/` and `.github/` trees are not copied into the `web` image, so
+the checks that read them skip there and run on the host and in CI.
 """
 
 from __future__ import annotations
@@ -25,12 +26,17 @@ REPO_ROOT: Path = Path(__file__).resolve().parents[2]
 DOCKER_DIR: Path = REPO_ROOT / "docker"
 BACKEND_DIR: Path = REPO_ROOT / "backend"
 TESTS_DIR: Path = REPO_ROOT / "tests"
+WORKFLOWS_DIR: Path = REPO_ROOT / ".github" / "workflows"
 
 WEBHOOK_ENV_NAMES: tuple[str, ...] = ("NOTIFICATION_URL", "CONTACT_US_URL")
 
 needs_docker_dir = pytest.mark.skipif(
     not DOCKER_DIR.is_dir(),
     reason="docker/ is not copied into the web image; runs on the host and in CI",
+)
+needs_workflows_dir = pytest.mark.skipif(
+    not WORKFLOWS_DIR.is_dir(),
+    reason=".github/ is not copied into the web image; runs on the host and in CI",
 )
 
 
@@ -135,6 +141,27 @@ def test_web_service_lists_neither_webhook_secret(compose_name: str):
         assert name not in secrets, name
         assert name not in _service_env_names(web), name
         assert name not in compose.get("secrets", {}), name
+
+
+@needs_workflows_dir
+def test_no_workflow_references_the_webhook_secrets():
+    """
+    GIVEN every GitHub workflow
+    WHEN its text is scanned
+    THEN none names a webhook env or its repo secret, so deploys write no webhook files.
+    """
+    workflows = sorted(
+        path for path in WORKFLOWS_DIR.iterdir() if path.suffix in (".yml", ".yaml")
+    )
+    assert workflows
+    offenders = []
+    for path in workflows:
+        text = path.read_text()
+        offenders.extend(
+            f"{path.name}:{name}" for name in WEBHOOK_ENV_NAMES if name in text
+        )
+
+    assert offenders == []
 
 
 @needs_docker_dir
