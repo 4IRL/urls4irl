@@ -721,16 +721,20 @@ def test_timeout_seconds_is_forwarded(configured: Path, urlopen: MagicMock):
 
 
 def test_empty_kind_and_channel_keep_the_tokens_parseable(
-    configured: Path, urlopen: MagicMock, ledger: Path
+    configured: Path, urlopen: MagicMock, ledger: Path, capsys
 ):
     """
-    GIVEN an empty kind and channel
-    WHEN a message is sent
-    THEN the ledger line has "_" tokens, never an empty one.
+    GIVEN an empty kind and an empty (refused) channel
+    WHEN messages are sent
+    THEN the log lines have "_" tokens, never an empty one.
     """
     urlopen.return_value = _accepted()
-    _send(kind="", channel="")
-    assert "channel=_ kind=_ idempotency_key=" in ledger.read_text()
+    _send(kind="")
+    assert "channel=ops kind=_ idempotency_key=" in ledger.read_text()
+    _send(channel="")
+    err = capsys.readouterr().err
+    assert "lane=_ op=send" in err
+    assert "channel=_ kind=daily_step" in err
 
 
 def test_closed_stderr_still_writes_the_ledger(
@@ -1068,14 +1072,14 @@ def test_free_form_tokens_stay_on_one_line(
     WHEN the send is refused locally, and again when the transport fails
     THEN each attempt is one line with "_" in the tokens and a flat error text.
     """
-    _send(idempotency_key="a b\nc\x1bd", kind="my job\n2", channel="o p\tq")
+    _send(idempotency_key="a b\nc\x1bd", kind="my job\n2")
     urlopen.side_effect = OSError("line1\nline2\x1b[0m\rline3")
     _send()
     urlopen.assert_called_once()
     lines = ledger.read_text().splitlines()
     assert len(lines) == 2
     assert (
-        "channel=o_p_q kind=my_job_2 idempotency_key=a_b_c_d path=hub outcome=error"
+        "channel=ops kind=my_job_2 idempotency_key=a_b_c_d path=hub outcome=error"
         in lines[0]
     )
     assert "error=OSError: line1 line2 [0m line3" in lines[1]
@@ -1181,3 +1185,394 @@ def test_lookup_missing_key_and_base_url(
     monkeypatch.delenv("NOTIFS_KEY_DIR")
     assert notifs_hub.lookup_message(_KEY_ID).outcome == "missing_key"
     urlopen.assert_not_called()
+
+
+# --- web lanes: channels, wait, delivery states, web ledger -------------------
+
+
+@pytest.fixture(autouse=True)
+def web_ledger_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    directory = tmp_path / "weblogs"
+    directory.mkdir()
+    monkeypatch.setattr(notifs_hub, "WEB_SEND_LEDGER_DIR", directory)
+    return directory
+
+
+def _with_states(*states: str, message_status: str = "pending") -> MagicMock:
+    return _json_response(
+        202,
+        {
+            "message": {
+                "status": message_status,
+                "deliveries": [{"state": state} for state in states],
+            }
+        },
+    )
+
+
+def _err_lines(capsys: pytest.CaptureFixture[str]) -> list[str]:
+    return [line for line in capsys.readouterr().err.splitlines() if line]
+
+
+def test_send_wait_url_with_and_without_wait(configured: Path, urlopen: MagicMock):
+    """
+    GIVEN a configured production environment
+    WHEN a send uses wait 10 and then no wait
+    THEN the URLs are /v1/messages?wait=10 and /v1/messages.
+    """
+    urlopen.return_value = _accepted()
+    _send(channel="contact", wait_seconds=10, timeout_seconds=15.0)
+    assert _sent_request(urlopen).full_url == f"{_BASE_URL}/v1/messages?wait=10"
+    _send(channel="contact")
+    assert _sent_request(urlopen).full_url == f"{_BASE_URL}/v1/messages"
+
+
+@pytest.mark.parametrize(
+    "wait_seconds, timeout_seconds",
+    [(-1, 15.0), (11, 30.0), ("3", 15.0), (True, 15.0), (5, 5.0), (5, 4.0)],
+)
+def test_send_invalid_wait_or_timeout_is_refused_locally(
+    configured: Path,
+    urlopen: MagicMock,
+    wait_seconds: Any,
+    timeout_seconds: float,
+):
+    """
+    GIVEN an out-of-range, non-int or not-below-timeout wait
+    WHEN a message is sent
+    THEN the outcome is error and no request is made.
+    """
+    result = _send(
+        channel="contact", wait_seconds=wait_seconds, timeout_seconds=timeout_seconds
+    )
+    assert result == notifs_hub.SendResult(False, "error")
+    urlopen.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "response, outcome, accepted, states",
+    [
+        (_with_states("delivered"), "ok", True, ("delivered",)),
+        (_with_states("pending"), "ok", True, ("pending",)),
+        (
+            _with_states("delivered", "pending"),
+            "ok",
+            True,
+            ("delivered", "pending"),
+        ),
+        (_with_states(), "ok", True, ()),
+        (_accepted(), "ok", True, ()),
+        (
+            _with_states("dead", message_status="dead"),
+            "status_dead",
+            False,
+            ("dead",),
+        ),
+        (
+            _with_states(message_status="unrouted"),
+            "unrouted",
+            False,
+            (),
+        ),
+        (
+            _json_response(202, {"message": {"deliveries": [{"state": "pending"}]}}),
+            "status_unknown",
+            False,
+            ("pending",),
+        ),
+    ],
+)
+def test_send_202_outcomes_carry_delivery_states(
+    configured: Path,
+    urlopen: MagicMock,
+    response: MagicMock,
+    outcome: str,
+    accepted: bool,
+    states: tuple[str, ...],
+):
+    """
+    GIVEN a 202 with assorted message statuses and deliveries
+    WHEN the send returns
+    THEN every outcome carries the parsed delivery states.
+    """
+    urlopen.return_value = response
+    assert _send(channel="contact") == notifs_hub.SendResult(accepted, outcome, states)
+
+
+def test_send_duplicate_202_carries_delivery_states(
+    configured: Path, urlopen: MagicMock
+):
+    """
+    GIVEN a duplicate 202 with a delivered delivery
+    WHEN the send returns
+    THEN the outcome is duplicate with the states.
+    """
+    urlopen.return_value = _json_response(
+        202,
+        {
+            "message": {"status": "delivered", "deliveries": [{"state": "delivered"}]},
+            "duplicate": True,
+        },
+    )
+    assert _send(channel="contact") == notifs_hub.SendResult(
+        True, "duplicate", ("delivered",)
+    )
+
+
+def test_send_non_202_and_transport_failures_carry_no_states(
+    configured: Path, urlopen: MagicMock
+):
+    """
+    GIVEN a 200 and a transport timeout
+    WHEN sent
+    THEN both carry an empty states tuple.
+    """
+    urlopen.return_value = _json_response(200)
+    assert _send(channel="contact").delivery_states == ()
+    urlopen.side_effect = TimeoutError("slow")
+    result = _send(channel="contact")
+    assert result == notifs_hub.SendResult(False, "timeout", ())
+
+
+def test_send_unknown_channel_is_refused_to_stderr_only(
+    configured: Path,
+    urlopen: MagicMock,
+    capsys: pytest.CaptureFixture[str],
+    ledger: Path,
+    web_ledger_dir: Path,
+):
+    """
+    GIVEN a channel outside KNOWN_CHANNELS (with whitespace in it)
+    WHEN a message is sent
+    THEN no request is made, no ledger is written and the lane token is sanitised.
+    """
+    result = _send(channel="bad chan")
+    assert result == notifs_hub.SendResult(False, "error")
+    urlopen.assert_not_called()
+    assert not ledger.exists()
+    assert list(web_ledger_dir.iterdir()) == []
+    [line] = _err_lines(capsys)
+    assert line.startswith("notifs_hub lane=bad_chan op=send ")
+    assert "outcome=error" in line
+
+
+def test_web_sends_log_their_lane_and_land_in_the_daily_web_ledger(
+    configured: Path,
+    urlopen: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    ledger: Path,
+    web_ledger_dir: Path,
+):
+    """
+    GIVEN web sends on two UTC days (just before and after midnight)
+    WHEN they are sent
+    THEN each lane token is the channel, each line lands in its own day's file and
+    the ops ledger is untouched.
+    """
+    urlopen.return_value = _accepted()
+    before_midnight = 1_800_000_000 - (1_800_000_000 % 86400) - 1
+    monkeypatch.setattr(notifs_hub.time, "time", lambda: before_midnight)
+    _send(channel="activity")
+    monkeypatch.setattr(notifs_hub.time, "time", lambda: before_midnight + 1)
+    _send(channel="contact")
+    before_file = notifs_hub.web_send_ledger_path(before_midnight)
+    after_file = notifs_hub.web_send_ledger_path(before_midnight + 1)
+    assert before_file != after_file
+    assert before_file.parent == web_ledger_dir
+    assert before_file.name.startswith("notifs-web-sends-")
+    [activity_line] = before_file.read_text().splitlines()
+    [contact_line] = after_file.read_text().splitlines()
+    assert activity_line.startswith("notifs_hub lane=activity op=send ")
+    assert contact_line.startswith("notifs_hub lane=contact op=send ")
+    assert not ledger.exists()
+    assert "lane=activity" in capsys.readouterr().err
+
+
+def test_ops_sends_never_touch_the_web_ledger(
+    configured: Path, urlopen: MagicMock, ledger: Path, web_ledger_dir: Path
+):
+    """
+    GIVEN an ops send
+    WHEN it completes
+    THEN only the ops ledger has a line.
+    """
+    urlopen.return_value = _accepted()
+    _send()
+    assert len(ledger.read_text().splitlines()) == 1
+    assert list(web_ledger_dir.iterdir()) == []
+
+
+def test_ledger_false_logs_to_stderr_only(
+    configured: Path,
+    urlopen: MagicMock,
+    capsys: pytest.CaptureFixture[str],
+    ledger: Path,
+    web_ledger_dir: Path,
+):
+    """
+    GIVEN an ops send with ledger=False
+    WHEN it completes
+    THEN the line is on stderr and no ledger is written.
+    """
+    urlopen.return_value = _accepted()
+    _send(ledger=False)
+    assert not ledger.exists()
+    assert list(web_ledger_dir.iterdir()) == []
+    [line] = _err_lines(capsys)
+    assert line.startswith("notifs_hub lane=ops op=send ")
+
+
+def test_web_sends_skip_outside_production_without_a_ledger(
+    urlopen: MagicMock, web_ledger_dir: Path
+):
+    """
+    GIVEN no production environment
+    WHEN a web send is made
+    THEN it is a skip with no request and no ledger file.
+    """
+    assert _send(channel="contact") == notifs_hub.SendResult(False, "skip")
+    urlopen.assert_not_called()
+    assert list(web_ledger_dir.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "channel, lane", [("ops", "ops"), ("activity", "activity"), ("contact", "contact")]
+)
+def test_ledger_write_failure_logs_the_senders_lane(
+    configured: Path,
+    urlopen: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    channel: str,
+    lane: str,
+):
+    """
+    GIVEN ledger directories that do not exist
+    WHEN a send on each lane is made
+    THEN one op=ledger outcome=error line carries that lane and no directory is made.
+    """
+    missing = tmp_path / "gone"
+    monkeypatch.setattr(notifs_hub, "OPS_SEND_LEDGER", missing / "ops.log")
+    monkeypatch.setattr(notifs_hub, "WEB_SEND_LEDGER_DIR", missing / "web")
+    urlopen.return_value = _accepted()
+    _send(channel=channel)
+    errors = [line for line in _err_lines(capsys) if "op=ledger" in line]
+    assert len(errors) == 1
+    assert errors[0].startswith(f"notifs_hub lane={lane} op=ledger outcome=error ")
+    assert not missing.exists()
+
+
+def test_ops_line_is_byte_identical_for_a_pinned_ts(
+    configured: Path,
+    urlopen: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+):
+    """
+    GIVEN a pinned clock
+    WHEN an ops send is made
+    THEN the line has the original Step 6 shape (no delivery_states token).
+    """
+    urlopen.return_value = _accepted()
+    monkeypatch.setattr(notifs_hub.time, "time", lambda: 1_800_000_000)
+    monkeypatch.setattr(notifs_hub.time, "monotonic", lambda: 5.0)
+    _send()
+    [line] = _err_lines(capsys)
+    assert line == (
+        "notifs_hub lane=ops op=send ts=1800000000 channel=ops kind=daily_step "
+        f"idempotency_key={_KEY_ID} path=hub outcome=ok duration_ms=0 error="
+    )
+
+
+def test_delivery_states_token_only_on_waited_sends(
+    configured: Path, urlopen: MagicMock, capsys: pytest.CaptureFixture[str]
+):
+    """
+    GIVEN waited and unwaited sends
+    WHEN logged
+    THEN delivery_states= sits right before error= only for the waited ones.
+    """
+    urlopen.return_value = _with_states("delivered", "pending")
+    _send(channel="contact", wait_seconds=10, timeout_seconds=15.0)
+    urlopen.return_value = _accepted()
+    _send(channel="contact", wait_seconds=10, timeout_seconds=15.0)
+    _send(channel="contact")
+    first, second, third = _err_lines(capsys)
+    assert " delivery_states=delivered,pending error=" in first
+    assert " delivery_states=none error=" in second
+    assert "delivery_states" not in third
+
+
+def test_waited_ledger_failure_line_carries_states_before_error(
+    configured: Path,
+    urlopen: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+):
+    """
+    GIVEN a missing web ledger directory
+    WHEN a waited contact send is made
+    THEN the op=ledger line carries delivery_states before error=.
+    """
+    monkeypatch.setattr(notifs_hub, "WEB_SEND_LEDGER_DIR", tmp_path / "gone")
+    urlopen.return_value = _with_states("pending")
+    _send(channel="contact", wait_seconds=10, timeout_seconds=15.0)
+    [line] = [entry for entry in _err_lines(capsys) if "op=ledger" in entry]
+    assert "delivery_states=pending error=" in line
+
+
+def test_lookup_lane_default_and_explicit(
+    configured: Path, urlopen: MagicMock, capsys: pytest.CaptureFixture[str]
+):
+    """
+    GIVEN lookups with no lane, activity and contact
+    WHEN logged
+    THEN the lane token is ops by default, otherwise the given lane.
+    """
+    urlopen.return_value = _json_response(200, {"message": {}})
+    notifs_hub.lookup_message(_KEY_ID)
+    notifs_hub.lookup_message("activity:abc", lane="activity")
+    notifs_hub.lookup_message("contact:1", lane="contact")
+    ops_line, activity_line, contact_line = _err_lines(capsys)
+    assert ops_line.startswith("notifs_hub lane=ops op=lookup ts=")
+    assert activity_line.startswith("notifs_hub lane=activity op=lookup ts=")
+    assert contact_line.startswith("notifs_hub lane=contact op=lookup ts=")
+
+
+def test_lookup_unknown_lane_is_refused_locally(configured: Path, urlopen: MagicMock):
+    """
+    GIVEN a lane outside KNOWN_CHANNELS
+    WHEN a key is looked up
+    THEN the outcome is error and no request is made.
+    """
+    assert notifs_hub.lookup_message(_KEY_ID, lane="nope") == notifs_hub.LookupResult(
+        "error", ()
+    )
+    urlopen.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        (None, False),
+        ("false", False),
+        ("TRUE", False),
+        ("1", False),
+        ("", False),
+        ("true", True),
+    ],
+)
+def test_hub_enabled_is_exact_true(
+    monkeypatch: pytest.MonkeyPatch, value: str | None, expected: bool
+):
+    """
+    GIVEN assorted PRODUCTION values
+    WHEN hub_enabled is read
+    THEN only the exact string "true" enables it.
+    """
+    if value is not None:
+        monkeypatch.setenv("PRODUCTION", value)
+    assert notifs_hub.hub_enabled() is expected
