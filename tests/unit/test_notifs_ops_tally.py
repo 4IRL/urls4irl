@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import email.message
 import json
+import os
 import time
 import urllib.error
 import urllib.parse
@@ -111,13 +112,49 @@ def _write_ledger(ledger: Path, entries: list[tuple[int, str]]) -> None:
     ledger.write_text("".join(_ledger_line(ts, key) + "\n" for ts, key in entries))
 
 
-def _summary(err: str) -> dict[str, str]:
-    (line,) = [
-        text
+@pytest.fixture(autouse=True)
+def web_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """The web ledger directory on a tmp path; it is NOT created (missing)."""
+    path = tmp_path / "weblogs"
+    monkeypatch.setattr(notifs_hub, "WEB_SEND_LEDGER_DIR", path)
+    return path
+
+
+def _web_line(ts: int, key: str, lane: str) -> str:
+    return (
+        f"notifs_hub lane={lane} op=send ts={ts} channel={lane} kind={lane} "
+        f"idempotency_key={key} path=hub outcome=ok duration_ms=3 error="
+    )
+
+
+def _write_web(
+    web_dir: Path, date: str, entries: list[tuple[int, str, str]], mode: int = 0o644
+) -> Path:
+    web_dir.mkdir(exist_ok=True)
+    path = web_dir / f"notifs-web-sends-{date}.log"
+    path.write_text(
+        "".join(_web_line(ts, key, lane) + "\n" for ts, key, lane in entries)
+    )
+    path.chmod(mode)
+    return path
+
+
+def _date_of(ts: int) -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime(ts))
+
+
+def _lane_summaries(err: str, lane: str) -> list[dict[str, str]]:
+    prefix = f"notifs_hub lane={lane} op=tally "
+    return [
+        dict(token.split("=", 1) for token in text.split()[3:])
         for text in err.splitlines()
-        if text.startswith(_TALLY_PREFIX) and "op=tally_key" not in text
+        if text.startswith(prefix)
     ]
-    return dict(token.split("=", 1) for token in line.split()[3:])
+
+
+def _summary(err: str, lane: str = "ops") -> dict[str, str]:
+    (fields,) = _lane_summaries(err, lane)
+    return fields
 
 
 def _key_results(err: str) -> dict[str, str]:
@@ -231,7 +268,9 @@ def test_a_mid_run_missing_key_or_skip_lookup_is_a_lookup_error(
     """
     calls: list[str] = []
 
-    def fake_lookup(key: str, *, timeout_seconds: float) -> notifs_hub.LookupResult:
+    def fake_lookup(
+        key: str, *, timeout_seconds: float, lane: str = "ops"
+    ) -> notifs_hub.LookupResult:
         calls.append(key)
         return notifs_hub.LookupResult(outcome, ())
 
@@ -318,7 +357,9 @@ def test_dev_gate_makes_zero_requests(
         monkeypatch.setenv("PRODUCTION", production)
     _write_ledger(ledger, [(_in_window_ts(), "k1")])
     notifs_ops_tally.run_tally(now=_NOW)
-    assert _summary(capsys.readouterr().err)["outcome"] == "skip"
+    err = capsys.readouterr().err
+    for lane in ("ops", "activity", "contact"):
+        assert _summary(err, lane)["outcome"] == "skip"
     assert hub.call_count == 0
 
 
@@ -351,9 +392,14 @@ def test_abort_after_ten_consecutive_errors_stops_lookups(
     timeouts: list[float | None] = []
     original_lookup = notifs_hub.lookup_message
 
-    def spy(key: str, *, timeout_seconds: float) -> notifs_hub.LookupResult:
+    lanes: list[str] = []
+
+    def spy(
+        key: str, *, timeout_seconds: float, lane: str = "ops"
+    ) -> notifs_hub.LookupResult:
         timeouts.append(timeout_seconds)
-        return original_lookup(key, timeout_seconds=timeout_seconds)
+        lanes.append(lane)
+        return original_lookup(key, timeout_seconds=timeout_seconds, lane=lane)
 
     monkeypatch.setattr(notifs_hub, "lookup_message", spy)
     _write_ledger(
@@ -363,6 +409,7 @@ def test_abort_after_ten_consecutive_errors_stops_lookups(
     err = capsys.readouterr().err
     assert hub.call_count == 10
     assert timeouts == [5.0] * 10
+    assert lanes == ["ops"] * 10
     assert len(_key_results(err)) == 10
     summary = _summary(err)
     assert summary["outcome"] == "error"
@@ -567,8 +614,12 @@ def test_missing_key_directory_logs_missing_key_and_makes_no_request(
     if with_keys:
         _write_ledger(ledger, [(_in_window_ts(), "k1")])
     notifs_ops_tally.run_tally(now=_NOW)
-    summary = _summary(capsys.readouterr().err)
+    err = capsys.readouterr().err
+    summary = _summary(err)
     assert (summary["outcome"], summary["keys"]) == ("missing_key", "0")
+    for lane in ("activity", "contact"):
+        web_summary = _summary(err, lane)
+        assert (web_summary["outcome"], web_summary["keys"]) == ("missing_key", "0")
     assert hub.call_count == 0
 
 
@@ -694,6 +745,341 @@ def test_an_unexpected_failure_logs_the_fallback_error_line_and_exits_zero(
     err = capsys.readouterr()
     assert "op=tally ts=" in err.err and "outcome=error error=RuntimeError" in err.err
     assert err.out == ""
+
+
+def test_web_keys_are_tallied_per_lane_across_two_daily_files(
+    ledger: Path, web_dir: Path, hub: MagicMock, capsys
+):
+    """
+    GIVEN activity and contact keys spread over two daily files, one key in both
+    WHEN the tally runs
+    THEN each lane has its own summary with exact counters and the duplicate key
+    counts once (earliest ts), and the ops line is unaffected.
+    """
+    base = _in_window_ts()
+    _write_web(
+        web_dir,
+        _date_of(base),
+        [(base, "activity:a1", "activity"), (base + 1, "contact:1", "contact")],
+    )
+    _write_web(
+        web_dir,
+        _date_of(base + _DAY),
+        [
+            (base + 10, "activity:a1", "activity"),
+            (base + 11, "activity:a2", "activity"),
+        ],
+    )
+    hub.behaviors["contact:1"] = lambda _k: _states("dead")
+    _write_ledger(ledger, [(base, "ops-1")])
+    notifs_ops_tally.run_tally(now=_NOW)
+    err = capsys.readouterr().err
+    activity = _summary(err, "activity")
+    contact = _summary(err, "contact")
+    assert (activity["keys"], activity["delivered"], activity["failed"]) == (
+        "2",
+        "2",
+        "0",
+    )
+    assert (contact["keys"], contact["delivered"], contact["failed"]) == ("1", "0", "1")
+    assert activity["ledger"] == contact["ledger"] == "ok"
+    assert _summary(err)["keys"] == "1"
+    assert "ledger" not in _summary(err)
+    assert "lane=contact op=tally_key" in err
+    assert "lane=activity op=lookup" in err
+    assert "lane=contact op=lookup" in err
+
+
+@pytest.mark.parametrize("lane", ["activity", "contact"])
+@pytest.mark.parametrize(
+    ("ts_offset", "counted"),
+    [(_DAY, True), (_DAY - 1, False), (8 * _DAY, True), (8 * _DAY + 1, False)],
+)
+def test_web_window_edges_are_inclusive_per_lane(
+    web_dir: Path, hub: MagicMock, capsys, lane: str, ts_offset: int, counted: bool
+):
+    """
+    GIVEN one web key at a window edge
+    WHEN the tally runs
+    THEN it is counted only inside the inclusive window, on its own lane only.
+    """
+    ts = _NOW - ts_offset
+    _write_web(web_dir, _date_of(ts), [(ts, f"{lane}:1", lane)])
+    notifs_ops_tally.run_tally(now=_NOW)
+    err = capsys.readouterr().err
+    assert _summary(err, lane)["keys"] == ("1" if counted else "0")
+    other = "contact" if lane == "activity" else "activity"
+    assert _summary(err, other)["keys"] == "0"
+
+
+def test_the_abort_counter_is_shared_across_lanes(
+    ledger: Path, web_dir: Path, hub: MagicMock, capsys
+):
+    """
+    GIVEN 4 ops, 4 activity and 4 contact keys whose lookups all time out
+    WHEN the tally runs
+    THEN lookups stop at 10 in total and the remainder is unchecked on contact.
+    """
+    hub.default[0] = lambda _k: TimeoutError("timed out")
+    base = _in_window_ts()
+    _write_ledger(ledger, [(base + idx, f"ops-{idx}") for idx in range(4)])
+    _write_web(
+        web_dir,
+        _date_of(base),
+        [(base + idx, f"activity:{idx}", "activity") for idx in range(4)]
+        + [(base + idx, f"contact:{idx}", "contact") for idx in range(4)],
+    )
+    notifs_ops_tally.run_tally(now=_NOW)
+    err = capsys.readouterr().err
+    assert hub.call_count == 10
+    contact = _summary(err, "contact")
+    assert (contact["keys"], contact["unchecked"], contact["outcome"]) == (
+        "4",
+        "2",
+        "error",
+    )
+    assert _summary(err, "activity")["unchecked"] == "0"
+    assert _summary(err)["unchecked"] == "0"
+
+
+def test_prune_deletes_only_files_before_the_window_start_date(
+    web_dir: Path, hub: MagicMock, capsys
+):
+    """
+    GIVEN web files before, on and after the window-start date plus odd names
+    WHEN the tally runs
+    THEN only the older file is deleted (one tally_prune line), the boundary
+    file, a newer file and non-matching names stay, and no file is rewritten.
+    """
+    window_start = _NOW - 8 * _DAY
+    old = _write_web(web_dir, _date_of(window_start - _DAY), [])
+    boundary = _write_web(web_dir, _date_of(window_start), [])
+    newer = _write_web(web_dir, _date_of(_NOW), [])
+    odd = web_dir / "notifs-web-sends-2020-13-45.log"
+    odd.write_text("")
+    other = web_dir / "other.log"
+    other.write_text("")
+    before = boundary.stat().st_mtime_ns
+    notifs_ops_tally.run_tally(now=_NOW)
+    err = capsys.readouterr().err
+    assert not old.exists()
+    assert boundary.exists() and newer.exists() and odd.exists() and other.exists()
+    assert boundary.stat().st_mtime_ns == before
+    prune_lines = [text for text in err.splitlines() if "op=tally_prune" in text]
+    assert len(prune_lines) == 1
+    assert f"file={old.name} outcome=ok" in prune_lines[0]
+
+
+def test_a_prune_delete_failure_is_swallowed(
+    web_dir: Path, hub: MagicMock, monkeypatch: pytest.MonkeyPatch, capsys
+):
+    """
+    GIVEN an old web file that cannot be deleted
+    WHEN the tally runs
+    THEN a tally_prune outcome=error line is logged and the run completes.
+    """
+    old = _write_web(web_dir, _date_of(_NOW - 10 * _DAY), [])
+
+    def boom(_self: Path, *_args: Any, **_kwargs: Any) -> None:
+        raise PermissionError("nope")
+
+    monkeypatch.setattr(Path, "unlink", boom)
+    notifs_ops_tally.run_tally(now=_NOW)
+    err = capsys.readouterr().err
+    assert old.exists()
+    assert "op=tally_prune ts=" in err and "outcome=error error=PermissionError" in err
+    assert _summary(err, "activity")["ledger"] == "ok"
+
+
+def test_a_missing_web_directory_is_visible_and_ok_when_present(
+    web_dir: Path, hub: MagicMock, capsys
+):
+    """
+    GIVEN no web ledger directory, then an empty one
+    WHEN the tally runs
+    THEN both web lanes read keys=0 ledger=missing, then ledger=ok.
+    """
+    notifs_ops_tally.run_tally(now=_NOW)
+    err = capsys.readouterr().err
+    for lane in ("activity", "contact"):
+        summary = _summary(err, lane)
+        assert (summary["keys"], summary["ledger"]) == ("0", "missing")
+    web_dir.mkdir()
+    notifs_ops_tally.run_tally(now=_NOW)
+    err = capsys.readouterr().err
+    for lane in ("activity", "contact"):
+        assert _summary(err, lane)["ledger"] == "ok"
+
+
+def test_an_unreadable_web_file_is_visible_and_others_still_count(
+    ledger: Path, web_dir: Path, hub: MagicMock, monkeypatch: pytest.MonkeyPatch, capsys
+):
+    """
+    GIVEN one web file whose read raises PermissionError, a readable one, and an
+    unreadable file old enough to prune
+    WHEN the tally runs
+    THEN both web lanes read ledger=unreadable, the readable file still counts,
+    the ops line is unaffected and the old unreadable file is still pruned.
+    """
+    base = _in_window_ts()
+    bad_name = f"notifs-web-sends-{_date_of(base)}.log"
+    old = _write_web(web_dir, _date_of(_NOW - 12 * _DAY), [])
+    _write_web(web_dir, _date_of(base), [(base, "activity:1", "activity")])
+    _write_web(web_dir, _date_of(base + _DAY), [(base + _DAY, "contact:1", "contact")])
+    real_read_text = Path.read_text
+
+    def guarded(self: Path, *args: Any, **kwargs: Any) -> str:
+        if self.name in (bad_name, old.name):
+            raise PermissionError("denied")
+        return real_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", guarded)
+    notifs_ops_tally.run_tally(now=_NOW)
+    err = capsys.readouterr().err
+    assert _summary(err, "activity")["ledger"] == "unreadable"
+    assert _summary(err, "contact")["ledger"] == "unreadable"
+    assert _summary(err, "activity")["keys"] == "0"
+    assert _summary(err, "contact")["keys"] == "1"
+    assert "ledger" not in _summary(err)
+    assert not old.exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="file modes are not enforced for root")
+def test_a_chmod_000_web_file_reads_as_unreadable(
+    web_dir: Path, hub: MagicMock, capsys
+):
+    """
+    GIVEN a web ledger file with mode 000
+    WHEN the tally runs
+    THEN both web lanes read ledger=unreadable.
+    """
+    base = _in_window_ts()
+    _write_web(web_dir, _date_of(base), [(base, "activity:1", "activity")], mode=0)
+    notifs_ops_tally.run_tally(now=_NOW)
+    err = capsys.readouterr().err
+    assert _summary(err, "activity")["ledger"] == "unreadable"
+    assert _summary(err, "contact")["ledger"] == "unreadable"
+
+
+def test_round_trip_web_sends_are_recovered_by_the_tally(
+    web_dir: Path, hub: MagicMock, monkeypatch: pytest.MonkeyPatch, capsys
+):
+    """
+    GIVEN real send_message calls on activity and contact writing the web ledger
+    WHEN the tally reads the directory and then runs over it
+    THEN it recovers the exact keys and send ts per lane, each web summary reads
+    keys=1, and no bearer key leaks into the files or any logged line.
+    """
+    web_dir.mkdir()
+    send_ts = {"now": 1_790_000_000}
+    real_time = time.time
+    monkeypatch.setattr(notifs_hub.time, "time", lambda: send_ts["now"])
+    hub.default[0] = lambda _k: _response(
+        202, {"message": {"status": "pending"}, "duplicate": False}
+    )
+    activity = notifs_hub.send_message(
+        "x", idempotency_key="activity:abc123", kind="activity", channel="activity"
+    )
+    send_ts["now"] = 1_790_000_050
+    contact = notifs_hub.send_message(
+        "x",
+        idempotency_key="contact:7",
+        kind="contact_form",
+        channel="contact",
+        wait_seconds=10,
+        timeout_seconds=15.0,
+    )
+    assert activity.accepted and contact.accepted
+    web = notifs_ops_tally.read_web_ledger(web_dir)
+    assert web.malformed == 0 and web.state == "ok"
+    assert list(web.first_seen["activity"]) == ["activity:abc123"]
+    assert list(web.first_seen["contact"]) == ["contact:7"]
+    assert web.first_seen["activity"] == {"activity:abc123": 1_790_000_000}
+    assert web.first_seen["contact"] == {"contact:7": 1_790_000_050}
+    monkeypatch.setattr(notifs_hub.time, "time", real_time)
+    capsys.readouterr()
+    notifs_ops_tally.run_tally(now=1_790_000_050 + 2 * _DAY)
+    err = capsys.readouterr().err
+    assert _summary(err, "activity")["keys"] == "1"
+    assert _summary(err, "contact")["keys"] == "1"
+    contents = "".join(path.read_text() for path in web_dir.iterdir())
+    assert _KEY not in contents
+    assert _KEY not in err
+
+
+@pytest.mark.parametrize(
+    ("key", "lane"),
+    [
+        ("activity:abc", "activity"),
+        ("contact:7", "contact"),
+        ("ops-heartbeat:x", "ops"),
+        ("plainkey", "ops"),
+    ],
+)
+def test_key_mode_derives_the_lane_from_the_key_prefix(
+    hub: MagicMock, capsys, key: str, lane: str
+):
+    """
+    GIVEN a key with an activity:, contact:, other or no prefix
+    WHEN the CLI runs with --key
+    THEN the lookup line and the tally_key line carry the derived lane.
+    """
+    assert notifs_ops_tally.main(["--key", key]) == 0
+    err = capsys.readouterr().err
+    assert f"lane={lane} op=lookup " in err
+    assert f"lane={lane} op=tally_key " in err
+
+
+@pytest.mark.parametrize("failure", ["missing_key", "error", "skip"])
+def test_a_prelude_failure_emits_three_summary_lines(
+    ledger: Path,
+    web_dir: Path,
+    hub: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys,
+    failure: str,
+):
+    """
+    GIVEN a prelude failure with keys on every lane
+    WHEN the tally runs
+    THEN exactly three op=tally lines (ops, activity, contact) each keys=0 with
+    the prelude outcome, the web lines carry ledger=ok, nothing is looked up and
+    nothing is pruned.
+    """
+    if failure == "missing_key":
+        monkeypatch.delenv("NOTIFS_KEY_DIR")
+    elif failure == "error":
+        monkeypatch.setenv("NOTIFS_BASE_URL", "http://insecure.example.test")
+    else:
+        monkeypatch.setenv("PRODUCTION", "false")
+    base = _in_window_ts()
+    _write_ledger(ledger, [(base, "ops-1")])
+    old = _write_web(web_dir, _date_of(_NOW - 12 * _DAY), [])
+    notifs_ops_tally.run_tally(now=_NOW)
+    err = capsys.readouterr().err
+    assert len([text for text in err.splitlines() if " op=tally " in text]) == 3
+    for lane in ("ops", "activity", "contact"):
+        summary = _summary(err, lane)
+        assert (summary["keys"], summary["outcome"]) == ("0", failure)
+    assert _summary(err, "activity")["ledger"] == "ok"
+    assert _summary(err, "contact")["ledger"] == "ok"
+    assert hub.call_count == 0
+    assert old.exists()
+
+
+def test_a_prelude_failure_reports_a_missing_web_directory(
+    hub: MagicMock, monkeypatch: pytest.MonkeyPatch, capsys
+):
+    """
+    GIVEN a missing key directory and no web ledger directory
+    WHEN the tally runs
+    THEN the web lines read ledger=missing.
+    """
+    monkeypatch.delenv("NOTIFS_KEY_DIR")
+    notifs_ops_tally.run_tally(now=_NOW)
+    err = capsys.readouterr().err
+    assert _summary(err, "activity")["ledger"] == "missing"
+    assert _summary(err, "contact")["ledger"] == "missing"
 
 
 def test_module_is_stdlib_only_beyond_the_client():

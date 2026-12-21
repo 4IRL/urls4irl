@@ -465,5 +465,93 @@ fi
 assert_one_heartbeat_line "Leg 12" "$HB_REMOTE_LOG" "kind=fail .*outcome=missing_key"
 echo "✅ Leg 12 PASSED: failed remote upload sends exactly one fail heartbeat"
 
+# Leg 13: the weekly tally reads the web ledger end to end, as the workflow user
+# (the cron user, uid 1001). The hub is unreachable (https on a closed port), so
+# every seeded key counts as failed; what is proved is the per-lane summary lines,
+# the missing/ok ledger states, the three-line prelude failure and the prune.
+echo "── Leg 13: weekly tally covers the web lanes ──"
+start_heartbeat_leg_container backup_test_hb_tally test
+TALLY=backup_test_hb_tally
+TALLY_KEY_DIR=/tmp/tally-notifs
+docker exec -u 1001 "$TALLY" bash -c "mkdir -p $TALLY_KEY_DIR && printf 'dummy\n' > $TALLY_KEY_DIR/delivery_key && printf 'dummy\n' > $TALLY_KEY_DIR/access_client_id && printf 'dummy\n' > $TALLY_KEY_DIR/access_client_secret"
+
+# Run the tally as uid 1001 with the hub env passed by -e (it wins over the dump).
+# $1 = NOTIFS_KEY_DIR; prints the tally's stderr+stdout.
+run_leg_tally() {
+  docker exec -u 1001 -e PRODUCTION=true -e NOTIFS_BASE_URL=https://127.0.0.1:9 \
+    -e "NOTIFS_KEY_DIR=$1" "$TALLY" /opt/metrics-venv/bin/python /app/notifs_ops_tally.py 2>&1
+}
+
+# Assert exactly one `op=tally ` line for a lane matches an ERE. $1 = label,
+# $2 = tally output, $3 = lane, $4 = ERE.
+assert_tally_lane_line() {
+  local label=$1 output=$2 lane=$3 pattern=$4 matching
+  matching=$(echo "$output" | grep -E "notifs_hub lane=${lane} op=tally " | grep -cE "$pattern" || true)
+  if [ "$matching" != "1" ]; then
+    echo "❌ $label: expected one lane=${lane} op=tally line matching '${pattern}'" >&2
+    echo "$output" | grep "notifs_hub" >&2 || true
+    exit 1
+  fi
+}
+
+TALLY_TS=$(date +%s)
+TALLY_IN_WINDOW=$((TALLY_TS - 2 * 86400))
+TALLY_IN_WINDOW_DATE=$(date -u -d "@${TALLY_IN_WINDOW}" +%Y-%m-%d)
+TALLY_OLD_DATE=$(date -u -d "@$((TALLY_TS - 12 * 86400))" +%Y-%m-%d)
+TALLY_ACTIVITY_LINE="notifs_hub lane=activity op=send ts=${TALLY_IN_WINDOW} channel=activity kind=activity idempotency_key=activity:leg13 path=hub outcome=ok duration_ms=3 error="
+TALLY_CONTACT_LINE="notifs_hub lane=contact op=send ts=${TALLY_IN_WINDOW} channel=contact kind=contact_form idempotency_key=contact:13 path=hub outcome=ok duration_ms=3 delivery_states=delivered error="
+docker exec -u 1001 "$TALLY" bash -c "printf '%s\n' '$TALLY_ACTIVITY_LINE' '$TALLY_CONTACT_LINE' > /app/volume/logs/notifs-web-sends-${TALLY_IN_WINDOW_DATE}.log"
+
+TALLY_OUT=$(run_leg_tally "$TALLY_KEY_DIR")
+assert_tally_lane_line "Leg 13" "$TALLY_OUT" activity "keys=1 .*ledger=ok"
+assert_tally_lane_line "Leg 13" "$TALLY_OUT" contact "keys=1 .*ledger=ok"
+if echo "$TALLY_OUT" | grep -q "op=ledger outcome=error"; then
+  echo "❌ Leg 13: an op=ledger outcome=error line appeared" >&2
+  echo "$TALLY_OUT" | grep "notifs_hub" >&2 || true
+  exit 1
+fi
+
+# Workflow-user prune proof: an out-of-window file seeded as uid 1001 is deleted.
+docker exec -u 1001 "$TALLY" bash -c "printf '%s\n' '$TALLY_ACTIVITY_LINE' > /app/volume/logs/notifs-web-sends-${TALLY_OLD_DATE}.log"
+TALLY_OUT=$(run_leg_tally "$TALLY_KEY_DIR")
+if docker exec "$TALLY" test -e "/app/volume/logs/notifs-web-sends-${TALLY_OLD_DATE}.log"; then
+  echo "❌ Leg 13: the out-of-window web ledger file was not pruned" >&2
+  echo "$TALLY_OUT" | grep "notifs_hub" >&2 || true
+  exit 1
+fi
+if ! echo "$TALLY_OUT" | grep -qE "notifs_hub lane=web op=tally_prune .*file=notifs-web-sends-${TALLY_OLD_DATE}\.log outcome=ok"; then
+  echo "❌ Leg 13: no op=tally_prune outcome=ok line for the pruned file" >&2
+  echo "$TALLY_OUT" | grep "notifs_hub" >&2 || true
+  exit 1
+fi
+docker exec "$TALLY" test -e "/app/volume/logs/notifs-web-sends-${TALLY_IN_WINDOW_DATE}.log" || {
+  echo "❌ Leg 13: the in-window web ledger file was pruned" >&2
+  exit 1
+}
+
+# ledger=missing: move the directory aside as uid 1001, rerun, restore it.
+docker exec -u 1001 "$TALLY" mv /app/volume/logs /app/volume/logs.aside
+TALLY_OUT=$(run_leg_tally "$TALLY_KEY_DIR")
+docker exec -u 1001 "$TALLY" mv /app/volume/logs.aside /app/volume/logs
+docker exec "$TALLY" test -d /app/volume/logs || {
+  echo "❌ Leg 13: /app/volume/logs was not restored" >&2
+  exit 1
+}
+assert_tally_lane_line "Leg 13" "$TALLY_OUT" activity "keys=0 .*ledger=missing"
+assert_tally_lane_line "Leg 13" "$TALLY_OUT" contact "keys=0 .*ledger=missing"
+
+# Prelude failure: three op=tally lines, each keys=0 outcome=missing_key.
+TALLY_OUT=$(run_leg_tally /nonexistent)
+tally_line_count=$(echo "$TALLY_OUT" | grep -c "notifs_hub lane=[a-z]* op=tally " || true)
+if [ "$tally_line_count" != "3" ]; then
+  echo "❌ Leg 13: a prelude failure must emit three op=tally lines (got $tally_line_count)" >&2
+  echo "$TALLY_OUT" | grep "notifs_hub" >&2 || true
+  exit 1
+fi
+for tally_lane in ops activity contact; do
+  assert_tally_lane_line "Leg 13" "$TALLY_OUT" "$tally_lane" "keys=0 .*outcome=missing_key"
+done
+echo "✅ Leg 13 PASSED: the tally counts, prunes and reports both web lanes"
+
 echo "✅ ALL BACKUP PIPELINE LEGS PASSED"
 exit 0
