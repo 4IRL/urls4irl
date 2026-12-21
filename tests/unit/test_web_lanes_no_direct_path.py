@@ -2,8 +2,9 @@
 
 The activity and contact lanes go through the notification hub
 (`scripts/notifs_hub.py`). These tests scan the web sources and compose files for
-any leftover of the old direct sender. The `docker/` tree is not copied into the
-`web` image, so the checks that read it skip there and run on the host and in CI.
+any leftover of the old direct sender, and the GitHub workflows for the webhook
+secrets. The `docker/` and `.github/` trees are not copied into the `web` image, so
+the checks that read them skip there and run on the host and in CI.
 """
 
 from __future__ import annotations
@@ -32,6 +33,10 @@ WEBHOOK_ENV_NAMES: tuple[str, ...] = ("NOTIFICATION_URL", "CONTACT_US_URL")
 needs_docker_dir = pytest.mark.skipif(
     not DOCKER_DIR.is_dir(),
     reason="docker/ is not copied into the web image; runs on the host and in CI",
+)
+needs_workflows_dir = pytest.mark.skipif(
+    not WORKFLOWS_DIR.is_dir(),
+    reason=".github/ is not copied into the web image; runs on the host and in CI",
 )
 
 
@@ -138,24 +143,23 @@ def test_web_service_lists_neither_webhook_secret(compose_name: str):
         assert name not in compose.get("secrets", {}), name
 
 
-@pytest.mark.skipif(
-    not WORKFLOWS_DIR.is_dir(),
-    reason=".github/ is not copied into the web image; runs on the host and in CI",
-)
+@needs_workflows_dir
 def test_no_workflow_references_the_webhook_secrets():
     """
     GIVEN every GitHub workflow
     WHEN its text is scanned
     THEN none names a webhook env or its repo secret, so deploys write no webhook files.
     """
-    workflows = sorted(WORKFLOWS_DIR.glob("*.yml"))
+    workflows = sorted(
+        path for path in WORKFLOWS_DIR.iterdir() if path.suffix in (".yml", ".yaml")
+    )
     assert workflows
-    offenders = [
-        f"{path.name}:{name}"
-        for path in workflows
-        for name in (*WEBHOOK_ENV_NAMES, "NOTIFICATION_URL_INF", "CONTACT_US_URL_INF")
-        if name in path.read_text()
-    ]
+    offenders = []
+    for path in workflows:
+        text = path.read_text()
+        offenders.extend(
+            f"{path.name}:{name}" for name in WEBHOOK_ENV_NAMES if name in text
+        )
 
     assert offenders == []
 
