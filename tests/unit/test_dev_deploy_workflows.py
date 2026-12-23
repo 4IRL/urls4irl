@@ -72,6 +72,15 @@ def _probe_loop(run: str) -> str:
     return "\n".join(line.strip() for line in lines[start + 1 : end]) + "\n"
 
 
+def _cloudflared_pins(name: str) -> list[tuple[str, str]]:
+    return [
+        (step["env"]["CLOUDFLARED_VERSION"], step["env"]["CLOUDFLARED_SHA256"])
+        for job in _load(name)["jobs"].values()
+        for step in job.get("steps", [])
+        if step.get("name") == CLOUDFLARED_STEP
+    ]
+
+
 def test_callees_do_not_drift() -> None:
     first, second = (_load(name) for name in FILE_NAMES)
     assert first["jobs"][JOB_KEY] == second["jobs"][JOB_KEY]
@@ -111,15 +120,6 @@ def test_cloudflared_is_pinned_and_checksum_verified(name: str) -> None:
     assert "latest" not in run
     assert "releases/download/${CLOUDFLARED_VERSION}/" in run
     assert run.index("sha256sum --check --strict") < run.index("install -m 0755")
-
-
-def _cloudflared_pins(name: str) -> list[tuple[str, str]]:
-    return [
-        (step["env"]["CLOUDFLARED_VERSION"], step["env"]["CLOUDFLARED_SHA256"])
-        for job in _load(name)["jobs"].values()
-        for step in job.get("steps", [])
-        if step.get("name") == CLOUDFLARED_STEP
-    ]
 
 
 def test_every_cloudflared_install_pins_the_same_release() -> None:
