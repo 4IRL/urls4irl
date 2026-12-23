@@ -3,7 +3,8 @@
 The workflows are never run, except the remote health-probe loop, which is extracted and run under bash with a
 stub `curl` and `sleep`. Contracts pinned: the whole `jobs.DevDeploy` mapping, top-level permissions and
 `workflow_call` secrets are equal across the files; fresh-host `mkdir -p`; `ConnectTimeout`; the fail-closed
-`Verify Web Health` step.
+`Verify Web Health` step; cloudflared pinned with a verified sha256, to the same release as every other workflow
+that installs it.
 """
 
 from __future__ import annotations
@@ -32,6 +33,13 @@ pytestmark = [
 ]
 
 FILE_NAMES: list[str] = ["dev-deploy.yml", "dev-deploy-2.yml"]
+# Every workflow that installs cloudflared; all of them must pin the same release.
+CLOUDFLARED_FILE_NAMES: list[str] = [
+    *FILE_NAMES,
+    "prod-deploy.yml",
+    "notifs-exchange.yml",
+]
+CLOUDFLARED_STEP: str = "Install Cloudflared"
 JOB_KEY: str = "DevDeploy"
 ATTEMPTS: int = 12
 HEALTH_URL: str = "http://127.0.0.1:8659/health?db=true"
@@ -64,6 +72,15 @@ def _probe_loop(run: str) -> str:
     return "\n".join(line.strip() for line in lines[start + 1 : end]) + "\n"
 
 
+def _cloudflared_pins(name: str) -> list[tuple[str, str]]:
+    return [
+        (step["env"]["CLOUDFLARED_VERSION"], step["env"]["CLOUDFLARED_SHA256"])
+        for job in _load(name)["jobs"].values()
+        for step in job.get("steps", [])
+        if step.get("name") == CLOUDFLARED_STEP
+    ]
+
+
 def test_callees_do_not_drift() -> None:
     first, second = (_load(name) for name in FILE_NAMES)
     assert first["jobs"][JOB_KEY] == second["jobs"][JOB_KEY]
@@ -92,6 +109,24 @@ def test_ssh_config_has_connect_timeout(name: str) -> None:
     start = lines.index("IdentitiesOnly yes")
     end = lines.index("ServerAliveInterval 15")
     assert start < lines.index("ConnectTimeout 30") < end
+
+
+@pytest.mark.parametrize("name", FILE_NAMES)
+def test_cloudflared_is_pinned_and_checksum_verified(name: str) -> None:
+    step = _step(name, CLOUDFLARED_STEP)
+    run = step["run"]
+    assert re.fullmatch(r"\d{4}\.\d{1,2}\.\d+", step["env"]["CLOUDFLARED_VERSION"])
+    assert re.fullmatch(r"[0-9a-f]{64}", step["env"]["CLOUDFLARED_SHA256"])
+    assert "latest" not in run
+    assert "releases/download/${CLOUDFLARED_VERSION}/" in run
+    assert run.index("sha256sum --check --strict") < run.index("install -m 0755")
+
+
+def test_every_cloudflared_install_pins_the_same_release() -> None:
+    pins = {name: _cloudflared_pins(name) for name in CLOUDFLARED_FILE_NAMES}
+    for name, found in pins.items():
+        assert len(found) == 1, f"{name}: expected one {CLOUDFLARED_STEP!r} step"
+    assert len({found[0] for found in pins.values()}) == 1, pins
 
 
 @pytest.mark.parametrize("name", FILE_NAMES)
