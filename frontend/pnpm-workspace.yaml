@@ -21,7 +21,12 @@ overrides:
   "js-yaml@<4.3.2": 4.3.2
   # Dependabot alert #334: minimatch >= 7.0.0, < 11.0.1 has no backport; only
   # the 10.x line (typescript-estree) is in range, 3.x and 5.x are not.
-  "minimatch@>=7.0.0 <11.0.1": 11.0.1
+  # Dependabot alerts #341/#342: minimatch 11.x < 11.0.8 (quadratic compile,
+  # escape() mismatch); same range, now pinned to the patched 11.0.8.
+  "minimatch@>=7.0.0 <11.0.8": 11.0.8
+  # Dependabot alerts #340/#344/#375: cross-spawn < 7.1.1 (Windows command and
+  # argument injection); only 7.0.6 is resolved today.
+  "cross-spawn@<7.1.1": 7.1.1
 
 # openapi-typescript@7.13.0 declares a `typescript ^5.x` peer, but the project
 # uses typescript 6.0.2. Scoped to this one known conflict (replaces npm's
@@ -79,10 +84,11 @@ minimumReleaseAgeExclude:
   - source-map-js@1.2.2
   - js-yaml@4.3.2
   - "@humanfs/node@0.16.8"
-  - minimatch@11.0.1
-  - "@isaacs/nonrecursive-glob-match@1.0.1"
+  - minimatch@11.0.8
+  - cross-spawn@7.1.1
+  - "@isaacs/nonrecursive-glob-match@1.1.0"
   - ws@8.21.3
-  - vite@7.3.7
+  - vite@7.3.8
   - vitest@4.1.12
   - "@vitest/coverage-v8@4.1.12"
   - "@vitest/expect@4.1.12"
