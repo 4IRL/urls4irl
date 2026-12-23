@@ -11,7 +11,7 @@ packages:
 
 overrides:
   # esbuild 0.28.2 pins the Dependabot alert #751 fix (commit b6e29d99); vite
-  # 7.3.7 accepts `^0.27.0 || ^0.28.0`, so the override now only fixes the
+  # 7.3.x accepts `^0.27.0 || ^0.28.0`, so the override now only fixes the
   # exact patched version.
   esbuild: 0.28.2
   picomatch: 4.0.4
@@ -19,9 +19,13 @@ overrides:
   # Dependabot alert #180: @redocly/openapi-core locks js-yaml 4.3.1 (affected
   # < 4.3.2); pnpm update does not move it.
   "js-yaml@<4.3.2": 4.3.2
-  # Dependabot alert #334: minimatch >= 7.0.0, < 11.0.1 has no backport; only
-  # the 10.x line (typescript-estree) is in range, 3.x and 5.x are not.
-  "minimatch@>=7.0.0 <11.0.1": 11.0.1
+  # Dependabot alerts #334/#341/#342: minimatch >= 7.0.0, < 11.0.8 has no
+  # backport (quadratic compile, escape() mismatch); only the 10.x line
+  # (typescript-estree) is in range, 3.x and 5.x are not.
+  "minimatch@>=7.0.0 <11.0.8": 11.0.8
+  # Dependabot alerts #340/#344/#375: cross-spawn < 7.1.1 (Windows command and
+  # argument injection); the lockfile previously resolved 7.0.6.
+  "cross-spawn@<7.1.1": 7.1.1
 
 # openapi-typescript@7.13.0 declares a `typescript ^5.x` peer, but the project
 # uses typescript 6.0.2. Scoped to this one known conflict (replaces npm's
@@ -79,10 +83,11 @@ minimumReleaseAgeExclude:
   - source-map-js@1.2.2
   - js-yaml@4.3.2
   - "@humanfs/node@0.16.8"
-  - minimatch@11.0.1
-  - "@isaacs/nonrecursive-glob-match@1.0.1"
+  - minimatch@11.0.8
+  - cross-spawn@7.1.1
+  - "@isaacs/nonrecursive-glob-match@1.1.0"
   - ws@8.21.3
-  - vite@7.3.7
+  - vite@7.3.8
   - vitest@4.1.12
   - "@vitest/coverage-v8@4.1.12"
   - "@vitest/expect@4.1.12"

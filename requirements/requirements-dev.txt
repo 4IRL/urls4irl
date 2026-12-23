@@ -4,7 +4,7 @@
 # See CLAUDE.md "Dependency Pinning". Exact pins only (package==X.Y.Z).
 cfgv==3.4.0
 distlib==0.4.4
-filelock==4.2.1
+filelock==4.3.0
 identify==2.5.29
 nodeenv==1.8.0
 platformdirs==4.14.5
