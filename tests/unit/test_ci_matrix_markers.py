@@ -51,3 +51,23 @@ def test_every_declared_integration_marker_has_a_ci_matrix_row() -> None:
         f"pytest.ini markers with no Tests-Integration matrix row in {TEST_WORKFLOW.name}: "
         f"{missing}"
     )
+
+
+@pytest.mark.skipif(
+    not TEST_WORKFLOW.exists(),
+    reason=".github is not mounted in web; runs on the host and in CI",
+)
+def test_ui_tests_gate_job_shape() -> None:
+    """
+    GIVEN the test.yml workflow
+    WHEN the Tests-UI-Gate job is parsed
+    THEN it is named 'UI Tests Gate', needs Tests-UI, runs always and checks the Tests-UI result
+    """
+    workflow = yaml.safe_load(TEST_WORKFLOW.read_text())
+    gate = workflow["jobs"]["Tests-UI-Gate"]
+
+    assert gate["name"] == "UI Tests Gate"
+    assert gate["needs"] == "Tests-UI"
+    assert gate["if"] == "always()"
+    assert "needs.Tests-UI.result" in str(gate["steps"])
+    assert '== "success"' in str(gate["steps"])

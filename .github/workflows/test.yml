@@ -309,6 +309,12 @@ jobs:
           pnpm exec vite build
           rm package.json pnpm-lock.yaml pnpm-workspace.yaml vite.config.ts
 
+      # Runner size lines; weights/timing refreshes read these (kept permanently).
+      - name: Log runner CPU and memory
+        run: |
+          nproc
+          free -m
+
       - name: Run tests
         env:
           DATABASE_URL_TEST: postgresql://postgres:postgres@localhost:${{ job.services.postgres.ports['5432'] }}/postgres
@@ -316,7 +322,8 @@ jobs:
         timeout-minutes: 10
         run: |
           if [[ "$XDIST_N" -gt 0 ]]; then
-            python3.14 -m pytest -n "$XDIST_N" --dist=loadscope
+            # --durations=0 --durations-min=0 overrides pytest.ini's --durations=10: one line per test (kept permanently).
+            python3.14 -m pytest -n "$XDIST_N" --dist=loadscope --durations=0 --durations-min=0
           else
             python3.14 -m pytest
           fi
@@ -332,3 +339,17 @@ jobs:
           path: tmp/test-artifacts/
           if-no-files-found: ignore
           retention-days: 7
+
+  Tests-UI-Gate:
+    name: 'UI Tests Gate'
+    needs: Tests-UI
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every UI leg to succeed
+        env:
+          UI_RESULT: ${{ needs.Tests-UI.result }}
+        run: |
+          echo "Tests-UI result: $UI_RESULT"
+          [[ "$UI_RESULT" == "success" ]]
