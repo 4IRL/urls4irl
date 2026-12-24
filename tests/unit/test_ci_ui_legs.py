@@ -356,3 +356,117 @@ def test_collect_item_markers_reports_module_and_function_marks(
     assert list(dump) == [next(iter(dump))]
     assert next(iter(dump)).endswith("test_dump_sample.py::test_one")
     assert dump[next(iter(dump))] == ["home_ui", "members_ui", "mobile_ui"]
+
+
+# --- predicted shard wall time and the `--check` CLI ---------------------------------
+
+SETUP = 10
+PREDICT_WEIGHTS: dict[str, float] = {
+    "m/a.py": 100.0,
+    "m/b.py": 60.0,
+    "m/c.py": 40.0,
+    "m/d.py": 10.0,
+    "m/x.py": 50.0,
+}
+PREDICT_ITEMS: dict[str, list[str]] = {
+    "m/a.py::t": ["home_ui"],
+    "m/b.py::t": ["home_ui"],
+    "m/c.py::t": ["mobile_ui"],
+    "m/d.py::t": ["home_ui", "mobile_ui"],
+    "m/x.py::one": ["home_ui"],
+    "m/x.py::two": ["tags_ui"],
+}
+
+
+@pytest.fixture
+def fixed_setup(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ci_ui_legs, "LEG_SETUP_SECONDS", SETUP)
+
+
+def test_predicted_seconds_sum_term_wins(fixed_setup: None) -> None:
+    assert ci_ui_legs.predicted_shard_seconds([30.0, 30.0, 30.0, 30.0], 2) == 60 + SETUP
+
+
+def test_predicted_seconds_largest_module_term_wins(fixed_setup: None) -> None:
+    assert ci_ui_legs.predicted_shard_seconds([90.0, 10.0], 2) == 90 + SETUP
+
+
+def test_predicted_seconds_rejects_bad_xdist_n() -> None:
+    with pytest.raises(ValueError):
+        ci_ui_legs.predicted_shard_seconds([1.0], 0)
+
+
+def test_predict_shard_times_per_marker_and_shard(fixed_setup: None) -> None:
+    rows = [
+        ("home_ui", 1, 2),
+        ("home_ui", 2, 2),
+        ("tags_ui", 1, 1),
+        ("mobile_ui", 1, 1),
+    ]
+    times = ci_ui_legs.predict_shard_times(PREDICT_ITEMS, rows, PREDICT_WEIGHTS, 2)
+    assert times == {
+        # home owns a, b, d, x: LPT puts {a, d} in shard 1 and {b, x} in shard 2
+        ("home_ui", 1): max(110 / 2, 100) + SETUP,
+        ("home_ui", 2): max(110 / 2, 60) + SETUP,
+        # x carries two owners, so tags packs it at its full weight too
+        ("tags_ui", 1): max(50 / 2, 50) + SETUP,
+        # d is owned by home, so mobile holds only c
+        ("mobile_ui", 1): max(40 / 2, 40) + SETUP,
+    }
+
+
+def test_predict_shard_times_unknown_module_counts_at_median(fixed_setup: None) -> None:
+    items = {"m/new.py::t": ["tags_ui"]}
+    times = ci_ui_legs.predict_shard_times(
+        items, [("tags_ui", 1, 1)], PREDICT_WEIGHTS, 1
+    )
+    assert times == {("tags_ui", 1): median(PREDICT_WEIGHTS.values()) + SETUP}
+
+
+def test_predict_shard_times_fails_closed_on_ownerless_leg_and_count_mismatch(
+    fixed_setup: None,
+) -> None:
+    with pytest.raises(ValueError):
+        ci_ui_legs.predict_shard_times(
+            PREDICT_ITEMS, [("admin_ui", 1, 1)], PREDICT_WEIGHTS, 2
+        )
+    with pytest.raises(ValueError):
+        ci_ui_legs.predict_shard_times(
+            PREDICT_ITEMS,
+            [("home_ui", 1, 2), ("home_ui", 2, 3)],
+            PREDICT_WEIGHTS,
+            2,
+        )
+
+
+def _run_check(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, heavy_seconds: float
+) -> int:
+    workflow = tmp_path / "test.yml"
+    workflow.write_text(
+        "jobs:\n"
+        "  Tests-UI:\n"
+        "    strategy:\n"
+        "      matrix:\n"
+        "        worker:\n"
+        "          - ['Home', 'home_ui', 2, '1/1']\n"
+        "          - ['Tags', 'tags_ui', 2, '1/1']\n"
+    )
+    weights = {**PREDICT_WEIGHTS, "m/a.py": heavy_seconds}
+    monkeypatch.setattr(ci_ui_legs, "LEG_SETUP_SECONDS", SETUP)
+    monkeypatch.setattr(ci_ui_legs, "collect_item_markers", lambda _root: PREDICT_ITEMS)
+    monkeypatch.setattr(ci_ui_legs, "load_weights", lambda _path: weights)
+    return ci_ui_legs.main(["--check", "--workflow", str(workflow)])
+
+
+def test_check_returns_zero_when_every_shard_within_target(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    assert _run_check(monkeypatch, tmp_path, heavy_seconds=100.0) == 0
+
+
+def test_check_returns_nonzero_when_a_shard_is_over_target(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    over = ci_ui_legs.SHARD_TARGET_SECONDS + 1
+    assert _run_check(monkeypatch, tmp_path, heavy_seconds=float(over)) == 1

@@ -207,3 +207,94 @@ def test_ui_tests_gate_job_shape() -> None:
     assert gate["if"] == "always()"
     assert "needs.Tests-UI.result" in str(gate["steps"])
     assert '== "success"' in str(gate["steps"])
+
+
+# Leg display names before sharding: each must still be the shard-1 row's name.
+BASELINE_UI_LEG_NAMES: dict[str, str] = {
+    "splash_ui": "UI Splash Functional Tests",
+    "home_ui": "UI Home Functional Tests",
+    "utubs_ui": "UI UTub Functional Tests",
+    "members_ui": "UI Member Functional Tests",
+    "urls_ui": "UI URL Functional Tests",
+    "create_urls_ui": "UI Create URL Functional Tests",
+    "update_urls_ui": "UI Update URL Functional Tests",
+    "tags_ui": "UI Tags Functional Tests",
+    "mobile_ui": "UI Mobile Functional Tests",
+    "metrics_ui": "UI Metrics Dashboard Functional Tests",
+    "settings_ui": "UI Settings Functional Tests",
+    "search_ui": "UI Cross-UTub Search Functional Tests",
+    "admin_ui": "UI Admin Functional Tests",
+    "admin_webhooks_ui": "UI Admin Webhooks Functional Tests",
+    "trash_ui": "UI Trash Functional Tests",
+    "invite_links_ui": "UI Invite Links Functional Tests",
+}
+
+
+@pytest.mark.skipif(
+    not TEST_WORKFLOW.exists(),
+    reason=".github is not mounted in web; runs on the host and in CI",
+)
+def test_ui_matrix_keeps_baseline_names_and_names_extra_shards() -> None:
+    """
+    GIVEN the Tests-UI matrix
+    WHEN each row's display name is read
+    THEN shard 1 keeps the baseline leg name and shard i>1 is '<old name> (part i/n)'
+    """
+    workflow = yaml.safe_load(TEST_WORKFLOW.read_text())
+    rows = workflow["jobs"]["Tests-UI"]["strategy"]["matrix"]["worker"]
+    names: dict[tuple[str, int], str] = {}
+    for row in rows:
+        shard = parse_shard(str(row[3])) if len(row) > 3 else (1, 1)
+        names[(str(row[1]), shard[0])] = str(row[0])
+        marker = str(row[1])
+        base = BASELINE_UI_LEG_NAMES[marker]
+        expected = base if shard[0] == 1 else f"{base} (part {shard[0]}/{shard[1]})"
+        assert row[0] == expected, f"{marker} shard {shard}: {row[0]!r} != {expected!r}"
+    for marker, base in BASELINE_UI_LEG_NAMES.items():
+        assert names.get((marker, 1)) == base, f"baseline leg name {base!r} is gone"
+    assert len(set(names.values())) == len(names), "two Tests-UI rows share a name"
+
+
+@pytest.mark.skipif(
+    not TEST_WORKFLOW.exists(),
+    reason=".github is not mounted in web; runs on the host and in CI",
+)
+def test_ui_shard_env_and_artifact_name_are_per_shard() -> None:
+    """
+    GIVEN the Tests-UI job steps
+    WHEN the shard and artifact steps are read
+    THEN GITHUB_TEST_SHARD and SHARD_TAG come from matrix.worker[3] ('/' -> 'of') and the
+         failure artifact name embeds the tag, so no two shards upload the same name
+    """
+    workflow = yaml.safe_load(TEST_WORKFLOW.read_text())
+    steps = workflow["jobs"]["Tests-UI"]["steps"]
+    shard_step = next(step for step in steps if step.get("name") == "Set test shard")
+    assert "GITHUB_TEST_SHARD=${{ matrix.worker[3] }}" in shard_step["run"]
+    assert 'shard="${{ matrix.worker[3] }}"' in shard_step["run"]
+    assert 'SHARD_TAG=${shard//\\//of}" >> "$GITHUB_ENV"' in shard_step["run"]
+    upload = next(
+        step for step in steps if step.get("name") == "Upload UI failure artifacts"
+    )
+    assert (
+        upload["with"]["name"]
+        == "ui-failure-artifacts-${{ matrix.worker[1] }}-${{ env.SHARD_TAG }}"
+    )
+
+
+@pytest.mark.skipif(
+    not TEST_WORKFLOW.exists(),
+    reason=".github is not mounted in web; runs on the host and in CI",
+)
+def test_ui_run_tests_step_does_not_suppress_the_exit_code() -> None:
+    """
+    GIVEN the Tests-UI 'Run tests' step and job
+    WHEN their text is read
+    THEN nothing swallows pytest's exit code (no '|| true', no continue-on-error), so a
+         leg that selects zero tests (exit 5) still fails
+    """
+    workflow = yaml.safe_load(TEST_WORKFLOW.read_text())
+    job = workflow["jobs"]["Tests-UI"]
+    run_step = next(step for step in job["steps"] if step.get("name") == "Run tests")
+    assert "|| true" not in run_step["run"]
+    assert "continue-on-error" not in run_step
+    assert "continue-on-error" not in job
