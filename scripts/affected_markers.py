@@ -359,6 +359,8 @@ PATH_MARKERS: tuple[MarkerRow, ...] = (
     ("scripts/notifs-resolve-release-sha.sh", ()),
     (".github/workflows/prod-deploy.yml", ()),
     (".github/workflows/notifs-exchange.yml", ()),
+    # Ahead of the workflows glob: the CI parity and gate tests (unit) read test.yml.
+    (".github/workflows/test.yml", ("unit",)),
     (".github/workflows/*", ()),
     (".github/actions/*", ()),
     (".notifs/manifest.json", ()),

@@ -3,10 +3,15 @@ name: CI and Tests
 permissions:
   contents: read
 
-on: 
+on:
   pull_request:
     branches:
       - main
+
+# A newer push to the same PR cancels the older in-flight run (pull_request only, so main is never cancelled).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
     format:
@@ -14,12 +19,10 @@ jobs:
         uses: ./.github/workflows/format.yml
 
     lint:
-        needs: 'format'
         name: 'Code Quality'
         uses: ./.github/workflows/lint.yml
 
     test:
-        needs: 'lint'
         name: 'Test'
         uses: ./.github/workflows/test.yml
         secrets:
@@ -28,21 +31,17 @@ jobs:
             BASE_EMAIL: ${{ secrets.BASE_EMAIL }}
 
     types-staleness:
-        needs: 'lint'
         name: 'Generated Types Freshness'
         uses: ./.github/workflows/types-staleness.yml
 
     event-coverage:
-        needs: 'lint'
         name: 'Event Coverage Audit'
         uses: ./.github/workflows/event-coverage-staleness.yml
 
     registry-staleness:
-        needs: 'lint'
         name: 'Endpoint Registry Audit'
         uses: ./.github/workflows/registry-staleness.yml
 
     build-image-test:
-        needs: 'lint'
         name: 'Test Build Docker Container'
         uses: ./.github/workflows/test-build-image.yml

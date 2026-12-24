@@ -797,7 +797,6 @@ def test_notifs_host_inputs_select_host_static_only(path: str) -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        ".github/workflows/test.yml",
         ".github/actions/setup-playwright/action.yml",
         "scripts/host_venv_check.sh",
     ],
@@ -813,6 +812,19 @@ def test_python_pin_host_inputs_select_host_static_only(path: str) -> None:
 
     assert selection.host_static
     assert selection.markers == frozenset()
+    assert not selection.everything
+
+
+def test_test_workflow_selects_host_static_and_unit() -> None:
+    """
+    GIVEN .github/workflows/test.yml, read by host-static tests and the unit CI parity/gate tests
+    WHEN it resolves
+    THEN host_static is set AND exactly the `unit` marker is selected
+    """
+    selection = _resolve([".github/workflows/test.yml"])
+
+    assert selection.host_static
+    assert selection.markers == {"unit"}
     assert not selection.everything
 
 

@@ -9,6 +9,7 @@ jobs:
     ProdBuild:
         name: Build Docker Images
         runs-on: ubuntu-latest
+        timeout-minutes: 20
         strategy:
           fail-fast: false # Don't cancel the workflow if one image fails
           matrix:
@@ -47,6 +48,7 @@ jobs:
         name: Backup Pipeline E2E
         needs: ProdBuild
         runs-on: ubuntu-latest
+        timeout-minutes: 15
         steps:
             - name: Checkout
               uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2

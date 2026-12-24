@@ -9,6 +9,7 @@ jobs:
   Lint:
     # Containers must run in Linux based operating systems
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     env:
       # `mise exec` would otherwise install every missing .mise.toml tool (shfmt, ...) on
