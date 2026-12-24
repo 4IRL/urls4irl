@@ -366,6 +366,8 @@ PATH_MARKERS: tuple[MarkerRow, ...] = (
     (".notifs/manifest.json", ()),
     # Ahead of tests/unit/*: fixtures are read only by the host-static exchange test.
     ("tests/unit/fixtures/notifs_exchange/*", ()),
+    # Ahead of the tests/functional dir rows: the CI shard weights are read only by unit tests.
+    ("tests/functional/ci_module_weights.json", ("unit",)),
     ("docs/endpoints/endpoint-registry.json", ("unit", "cli")),
     ("docs/endpoints/ENDPOINT_REGISTRY.md", ("unit", "cli")),
     # --- tests -----------------------------------------------------------
