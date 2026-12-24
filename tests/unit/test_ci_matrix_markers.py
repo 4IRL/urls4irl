@@ -16,7 +16,18 @@ from scripts.affected_markers import (
     PYTEST_INI,
     REPO_ROOT,
     UI_SUFFIX,
+    _applied_marks,
     read_declared_markers,
+)
+from scripts.ci_collect_dump import collect_item_markers
+from scripts.ci_module_weights import WEIGHTS_PATH
+from scripts.ci_ui_legs import (
+    UI_LEG_PRIORITY,
+    load_weights,
+    owner_marker,
+    parse_shard,
+    selects,
+    shard_modules,
 )
 
 pytestmark = pytest.mark.unit
@@ -51,6 +62,131 @@ def test_every_declared_integration_marker_has_a_ci_matrix_row() -> None:
         f"pytest.ini markers with no Tests-Integration matrix row in {TEST_WORKFLOW.name}: "
         f"{missing}"
     )
+
+
+def _ui_matrix_rows(workflow: dict) -> list[tuple[str, int, int]]:
+    """`(marker, shard index, shard count)` per Tests-UI row; no 4th element is 1/1."""
+    rows = workflow["jobs"]["Tests-UI"]["strategy"]["matrix"]["worker"]
+    parsed: list[tuple[str, int, int]] = []
+    for row in rows:
+        marker = str(row[1])
+        shard = parse_shard(str(row[3])) if len(row) > 3 else (1, 1)
+        parsed.append((marker, shard[0], shard[1]))
+    return parsed
+
+
+@pytest.mark.skipif(
+    not TEST_WORKFLOW.exists(),
+    reason=".github is not mounted in web; runs on the host and in CI",
+)
+def test_ui_matrix_shard_columns_are_well_formed() -> None:
+    """
+    GIVEN the Tests-UI matrix rows
+    WHEN each row's shard is read
+    THEN it is i/n with 1<=i<=n, rows of one marker agree on n, and no (marker, i) repeats
+    """
+    workflow = yaml.safe_load(TEST_WORKFLOW.read_text())
+    rows = workflow["jobs"]["Tests-UI"]["strategy"]["matrix"]["worker"]
+    for row in rows:
+        if len(row) > 3:
+            parse_shard(str(row[3]))  # raises ValueError on a malformed value
+
+    by_marker: dict[str, list[tuple[int, int]]] = {}
+    for marker, index, count in _ui_matrix_rows(workflow):
+        by_marker.setdefault(marker, []).append((index, count))
+    for marker, shards in by_marker.items():
+        counts = {count for _, count in shards}
+        indices = [index for index, _ in shards]
+        assert len(counts) == 1, f"{marker}: rows disagree on shard count {counts}"
+        assert len(indices) == len(set(indices)), f"{marker}: repeated shard {indices}"
+        assert sorted(indices) == list(range(1, counts.pop() + 1)), (
+            f"{marker}: shards {indices} are not 1..n"
+        )
+
+
+@pytest.mark.skipif(
+    not TEST_WORKFLOW.exists(),
+    reason=".github is not mounted in web; runs on the host and in CI",
+)
+def test_every_ui_test_runs_in_exactly_one_ci_leg() -> None:
+    """
+    GIVEN the Tests-UI matrix, the real weights and one collect-only run of tests/functional
+    WHEN each UI test is checked against every (marker, shard) row
+    THEN it is selected by exactly one leg, every row selects at least one test, and every
+         declared *_ui marker has a priority entry and a matrix row
+    """
+    workflow = yaml.safe_load(TEST_WORKFLOW.read_text())
+    rows = _ui_matrix_rows(workflow)
+    matrix_markers = {marker for marker, _, _ in rows}
+
+    declared_ui = {
+        marker
+        for marker in read_declared_markers(PYTEST_INI)
+        if marker.endswith(UI_SUFFIX)
+    }
+    assert declared_ui <= set(UI_LEG_PRIORITY), (
+        f"declared *_ui markers missing from UI_LEG_PRIORITY: "
+        f"{sorted(declared_ui - set(UI_LEG_PRIORITY))}"
+    )
+    assert set(UI_LEG_PRIORITY) <= matrix_markers, (
+        f"UI_LEG_PRIORITY markers with no Tests-UI row: "
+        f"{sorted(set(UI_LEG_PRIORITY) - matrix_markers)}"
+    )
+
+    functional_root = REPO_ROOT / "tests" / "functional"
+    for test_file in sorted(functional_root.rglob("test_*.py")):
+        file_ui_markers = {
+            mark
+            for mark in _applied_marks(test_file.read_text())
+            if mark.endswith(UI_SUFFIX)
+        }
+        if not file_ui_markers:
+            continue
+        assert file_ui_markers & matrix_markers, (
+            f"{test_file.relative_to(REPO_ROOT)} carries UI markers "
+            f"{sorted(file_ui_markers)} with no Tests-UI row"
+        )
+
+    item_markers = collect_item_markers(REPO_ROOT)
+    weights = load_weights(WEIGHTS_PATH)
+    ui_items = {
+        nodeid: set(names)
+        for nodeid, names in item_markers.items()
+        if owner_marker(names) is not None
+    }
+    assert ui_items, "no UI tests collected; the parity check would pass vacuously"
+
+    shard_counts: dict[str, int] = {}
+    for marker, _, count in rows:
+        shard_counts[marker] = count
+    hits: dict[str, list[tuple[str, int]]] = {nodeid: [] for nodeid in ui_items}
+    selected_per_row: dict[tuple[str, int], int] = {}
+    for marker, count in shard_counts.items():
+        owned_modules = {
+            nodeid.split("::")[0]
+            for nodeid, names in ui_items.items()
+            if owner_marker(names) == marker
+        }
+        shard_sets = shard_modules(owned_modules, weights, count)
+        for index in range(1, count + 1):
+            selected_per_row[(marker, index)] = 0
+            for nodeid, names in ui_items.items():
+                if selects(
+                    names, nodeid.split("::")[0], marker, index, shard_sets[index]
+                ):
+                    hits[nodeid].append((marker, index))
+                    selected_per_row[(marker, index)] += 1
+
+    unowned = sorted(nodeid for nodeid, legs in hits.items() if not legs)
+    duplicated = sorted(nodeid for nodeid, legs in hits.items() if len(legs) > 1)
+    assert not unowned, f"UI tests in no CI leg: {unowned[:10]} ({len(unowned)} total)"
+    assert not duplicated, (
+        f"UI tests in several CI legs: {duplicated[:10]} ({len(duplicated)} total)"
+    )
+    empty_rows = sorted(
+        row for row, selected in selected_per_row.items() if not selected
+    )
+    assert not empty_rows, f"Tests-UI rows that select no test: {empty_rows}"
 
 
 @pytest.mark.skipif(

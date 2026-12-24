@@ -42,7 +42,7 @@ from backend.utils.db_uri_builder import build_db_uri
 from backend.utils.strings import model_strs
 from backend.utils.strings.config_strs import CONFIG_ENVS
 from backend.utils.strings.url_validation_strs import URL_VALIDATION
-from scripts import testrun_resources
+from scripts import ci_ui_legs, testrun_resources
 from tests.hub_stub import HubEnv
 from tests.models_for_test import (
     all_empty_utubs,
@@ -96,6 +96,9 @@ pytest_plugins = [
     "pytester",
 ]
 
+# Per-module worker seconds that balance the CI UI shards (see scripts/ci_ui_legs.py).
+CI_MODULE_WEIGHTS_PATH = Path(__file__).parent / "functional" / "ci_module_weights.json"
+
 
 class AjaxFlaskClient(FlaskClient):
     """FlaskClient subclass that injects X-Requested-With: XMLHttpRequest on every request."""
@@ -135,7 +138,48 @@ def pytest_collection_modifyitems(
     # unset, so no filtering happens here.
     target_marker = os.getenv("GITHUB_TEST_MARKER")
 
-    if target_marker:
+    if target_marker and ci_ui_legs.is_ui_leg_marker(target_marker):
+        # UI legs: one owning leg per test, modules packed into shards.
+        shard_value = os.getenv("GITHUB_TEST_SHARD", ci_ui_legs.DEFAULT_SHARD)
+        shard_index, shard_count = ci_ui_legs.parse_shard(shard_value)
+        weights = ci_ui_legs.load_weights(CI_MODULE_WEIGHTS_PATH)
+
+        def _module(item: pytest.Item) -> str:
+            return item.nodeid.split("::")[0]
+
+        def _names(item: pytest.Item) -> set[str]:
+            return {marker.name for marker in item.iter_markers()}
+
+        owned_modules = {
+            _module(item)
+            for item in items
+            if ci_ui_legs.owner_marker(_names(item)) == target_marker
+        }
+        shard_module_set = ci_ui_legs.shard_modules(
+            owned_modules, weights, shard_count
+        )[shard_index]
+
+        selected_items = []
+        deselected_items = []
+        for item in items:
+            if ci_ui_legs.selects(
+                _names(item),
+                _module(item),
+                target_marker,
+                shard_index,
+                shard_module_set,
+            ):
+                selected_items.append(item)
+            else:
+                deselected_items.append(item)
+
+        print(
+            f"Running marker: {target_marker} shard {shard_index}/{shard_count} "
+            f"(selected {len(selected_items)}, deselected {len(deselected_items)})"
+        )
+        config.hook.pytest_deselected(items=deselected_items)
+        items[:] = selected_items
+    elif target_marker:
         deselected_items = []
         selected_items = []
 
