@@ -3,6 +3,7 @@
 # Test-only imports belong in requirements-test.txt; local-only tooling in requirements-dev.txt.
 # The workflow image pins its own venv in docker/Dockerfile.Workflow - mirror any version it shares.
 # See CLAUDE.md "Dependency Pinning". Exact pins only (package==X.Y.Z).
+# Dependabot reports a prod pin once per file that includes it; bumping it here closes all of them.
 ada-url==1.32.0
 alembic==1.13.2
 annotated-types==0.7.0
