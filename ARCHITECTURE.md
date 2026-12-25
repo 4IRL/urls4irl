@@ -325,7 +325,7 @@ A *flow* is an ordered, variable-length list of steps (2..N) joining the three m
 
 ## Testing (`tests/`)
 
-Config: `ConfigTest` (integration) / `ConfigTestUI` (Playwright UI tests against the shared `playwright` browser-server, `SESSION_COOKIE_SECURE=False`). CI (`.github/workflows/test.yml`) runs 24 parallel matrix jobs split by marker (11 in `Tests-Integration`, 13 in `Tests-UI`).
+Config: `ConfigTest` (integration) / `ConfigTestUI` (Playwright UI tests against the shared `playwright` browser-server, `SESSION_COOKIE_SECURE=False`). CI (`.github/workflows/test.yml`) runs 33 parallel matrix jobs plus the `UI Tests Gate` (13 in `Tests-Integration` split by marker, 20 in `Tests-UI`). Each UI test has exactly one owning leg: the first `*_ui` marker it carries in `UI_LEG_PRIORITY` (`scripts/ci_ui_legs.py`; `mobile_ui` is last). The heavy legs (`home_ui`, `members_ui`, `urls_ui`, `tags_ui`) are split into 2 timing-balanced module shards (`GITHUB_TEST_SHARD=i/n`, weights in `tests/functional/ci_module_weights.json`); the gate fails unless every UI leg succeeds.
 
 **Per-run isolation:** every test resource is keyed on xdist's `testrun_uid`, so concurrent pytest invocations never collide: databases are `{POSTGRES_TEST_DB}_{uid8}_{worker}` and Redis indices are leased (see Redis DB Allocation). Locally, tests connect as `POSTGRES_TEST_USER` (the `u4i_test` role); CI leaves it unset, so tests fall back to the `POSTGRES_USER` superuser. Leaks replace collisions, so `make reset-test-dbs` (`python -m scripts.testrun_resources reap`, `ttl=<minutes>`, default 10) reclaims them. It connects as `POSTGRES_TEST_USER`, not the superuser, so it structurally cannot drop `u4i_dev_*`. It drops only prefix-matching per-run DBs that have no connections and are older than the TTL (or have no creation epoch), and it requires two listings 1s apart to agree before dropping. It never uses `DROP DATABASE … WITH (FORCE)`. It then deletes only the `u4i:test_lease:*` keys whose run has no remaining DB.
 
@@ -359,7 +359,7 @@ Organized by domain with per-feature conftest files:
 - `short_links/` (marker: `short_links`) — Short links: `Short_Links` model constraints, DB/ORM cascades from `Utub_Urls` and `Utubs`, and link minting/expiry
 - `invite_links/` (marker: `invite_links`) — UTub invite links: `Utub_Invite_Links` model constraints, token format, DB cascades and the manager route `GET /utubs/<id>/invite-link` (`invite_links` blueprint)
 
-CI's `Tests-Integration` matrix (`.github/workflows/test.yml`) runs 13 parallel jobs, one per unique marker above (`search/` and `system/` ride the `urls` and `cli` jobs respectively rather than getting their own).
+CI's `Tests-Integration` matrix (`.github/workflows/test.yml`) runs 13 parallel jobs, one per unique marker above (a test is selected by the single `GITHUB_TEST_MARKER` filter; UI legs use the ownership and sharding rule in the Config paragraph earlier in this file; `search/` and `system/` ride the `urls` and `cli` jobs respectively rather than getting their own).
 
 ### tests/functional/ — UI/Playwright Tests
 

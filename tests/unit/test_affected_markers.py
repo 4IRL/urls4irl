@@ -756,6 +756,18 @@ def test_worktree_script_test_selects_host_static_and_unit() -> None:
     assert not selection.everything
 
 
+def test_ci_module_weights_file_selects_only_unit() -> None:
+    """
+    GIVEN the CI shard weights file under tests/functional
+    WHEN it resolves
+    THEN only the `unit` marker is selected, not every UI marker or everything
+    """
+    selection = _resolve(["tests/functional/ci_module_weights.json"])
+
+    assert selection.markers == {"unit"}
+    assert not selection.everything
+
+
 def test_env_example_selects_host_static_only() -> None:
     """
     GIVEN .env.example, read only by the host-static test_env_example.py

@@ -1,4 +1,5 @@
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 import redis
@@ -10,15 +11,20 @@ from backend.utils.strings.url_validation_strs import SHORT_URLS
 pytestmark = pytest.mark.cli
 
 
-def test_add_short_url_domains(runner):
+def test_add_short_url_domains(runner, monkeypatch: pytest.MonkeyPatch):
     """
-    GIVEN a developer wanting to add mock users to the database
+    GIVEN a developer wanting to populate the short URL domains in Redis
     WHEN the developer provides the following CLI command:
-        `flask addmock users`
-    THEN verify that mock users are added to the database
+        `flask shorturls add`
+    THEN verify that the short URL domains are added to the Redis set
+
+    The upstream domain list fetch is mocked: the real fetch hits
+    raw.githubusercontent.com, and any network failure or list change made the
+    CLI add nothing, so the sismember assertions flaked.
 
     Args:
         runner (pytest.fixture): Provides a Flask application, and a FlaskCLIRunner
+        monkeypatch (pytest.MonkeyPatch): Used to mock the upstream list fetch
     """
     VALID_SHORT_DOMAINS = (
         "a.co",
@@ -35,7 +41,16 @@ def test_add_short_url_domains(runner):
     if not redis_uri or redis_uri == "memory://":
         return
 
-    cli_runner.invoke(args=["shorturls", "add"])
+    # Upstream list has 11 header lines, then one domain per line
+    fake_response = MagicMock()
+    fake_response.content = ("\n" * 11 + "\n".join(VALID_SHORT_DOMAINS) + "\n").encode()
+    monkeypatch.setattr(
+        "backend.utils.short_urls.requests.get",
+        lambda *_args, **_kw: fake_response,
+    )
+
+    cli_result = cli_runner.invoke(args=["shorturls", "add"])
+    assert cli_result.exit_code == 0, cli_result.output
 
     redis_client: Any = redis.Redis.from_url(url=redis_uri)
     assert isinstance(redis_client, Redis)

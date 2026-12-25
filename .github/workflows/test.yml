@@ -187,27 +187,32 @@ jobs:
     timeout-minutes: 25
 
     # Splits tests into multiple workers. fail-fast is off so one failing row doesn't
-    # cancel the others: every failing row keeps its ui-failure-artifacts-<marker> upload.
+    # cancel the others: every failing row keeps its ui-failure-artifacts-<marker>-<i>of<n> upload.
+    # Row = [display name, marker, xdist_n, shard "i/n"]; see scripts/ci_ui_legs.py.
     strategy:
       fail-fast: false
       matrix:
         worker:
-          - ['UI Splash Functional Tests', 'splash_ui', 2]
-          - ['UI Home Functional Tests', 'home_ui', 2]
-          - ['UI UTub Functional Tests', 'utubs_ui', 2]
-          - ['UI Member Functional Tests', 'members_ui', 2]
-          - ['UI URL Functional Tests', 'urls_ui', 2]
-          - ['UI Create URL Functional Tests', 'create_urls_ui', 2]
-          - ['UI Update URL Functional Tests', 'update_urls_ui', 2]
-          - ['UI Tags Functional Tests', 'tags_ui', 2]
-          - ['UI Mobile Functional Tests', 'mobile_ui', 2]
-          - ['UI Metrics Dashboard Functional Tests', 'metrics_ui', 2]
-          - ['UI Settings Functional Tests', 'settings_ui', 2]
-          - ['UI Cross-UTub Search Functional Tests', 'search_ui', 2]
-          - ['UI Admin Functional Tests', 'admin_ui', 2]
-          - ['UI Admin Webhooks Functional Tests', 'admin_webhooks_ui', 2]
-          - ['UI Trash Functional Tests', 'trash_ui', 2]
-          - ['UI Invite Links Functional Tests', 'invite_links_ui', 2]
+          - ['UI Splash Functional Tests', 'splash_ui', 2, '1/1']
+          - ['UI Home Functional Tests', 'home_ui', 2, '1/2']
+          - ['UI Home Functional Tests (part 2/2)', 'home_ui', 2, '2/2']
+          - ['UI UTub Functional Tests', 'utubs_ui', 2, '1/1']
+          - ['UI Member Functional Tests', 'members_ui', 2, '1/2']
+          - ['UI Member Functional Tests (part 2/2)', 'members_ui', 2, '2/2']
+          - ['UI URL Functional Tests', 'urls_ui', 2, '1/2']
+          - ['UI URL Functional Tests (part 2/2)', 'urls_ui', 2, '2/2']
+          - ['UI Create URL Functional Tests', 'create_urls_ui', 2, '1/1']
+          - ['UI Update URL Functional Tests', 'update_urls_ui', 2, '1/1']
+          - ['UI Tags Functional Tests', 'tags_ui', 2, '1/2']
+          - ['UI Tags Functional Tests (part 2/2)', 'tags_ui', 2, '2/2']
+          - ['UI Mobile Functional Tests', 'mobile_ui', 2, '1/1']
+          - ['UI Metrics Dashboard Functional Tests', 'metrics_ui', 2, '1/1']
+          - ['UI Settings Functional Tests', 'settings_ui', 2, '1/1']
+          - ['UI Cross-UTub Search Functional Tests', 'search_ui', 2, '1/1']
+          - ['UI Admin Functional Tests', 'admin_ui', 2, '1/1']
+          - ['UI Admin Webhooks Functional Tests', 'admin_webhooks_ui', 2, '1/1']
+          - ['UI Trash Functional Tests', 'trash_ui', 2, '1/1']
+          - ['UI Invite Links Functional Tests', 'invite_links_ui', 2, '1/1']
 
     name: ${{ format('{0}', matrix.worker[0]) }}
 
@@ -315,6 +320,14 @@ jobs:
           nproc
           free -m
 
+      # Always set: tests/conftest.py rejects an empty GITHUB_TEST_SHARD. SHARD_TAG ("i/n" with "/" -> "of")
+      # keeps the failure-artifact name unique per shard, since "/" is not valid in an artifact name.
+      - name: Set test shard
+        run: |
+          echo "GITHUB_TEST_SHARD=${{ matrix.worker[3] }}" >> "$GITHUB_ENV"
+          shard="${{ matrix.worker[3] }}"
+          echo "SHARD_TAG=${shard//\//of}" >> "$GITHUB_ENV"
+
       - name: Run tests
         env:
           DATABASE_URL_TEST: postgresql://postgres:postgres@localhost:${{ job.services.postgres.ports['5432'] }}/postgres
@@ -335,7 +348,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ui-failure-artifacts-${{ matrix.worker[1] }}
+          name: ui-failure-artifacts-${{ matrix.worker[1] }}-${{ env.SHARD_TAG }}
           path: tmp/test-artifacts/
           if-no-files-found: ignore
           retention-days: 7
