@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import pytest
 from flask import Flask
 from playwright.sync_api import Page, Response, expect
@@ -166,3 +168,15 @@ def test_plain_member_sees_switches_read_only(
         # force: Playwright treats aria-disabled as "not enabled" and would wait.
         switch.click(force=True)
         expect(switch).to_have_attribute("aria-checked", "true")
+
+
+def test_ci_shard_gate_evidence_throwaway():
+    """TEMPORARY: fails only in CI tags_ui shard 2/2 to prove the UI Tests Gate goes red."""
+    if (
+        os.environ.get("GITHUB_ACTIONS") == "true"
+        and os.environ.get("GITHUB_TEST_MARKER") == "tags_ui"
+        and os.environ.get("GITHUB_TEST_SHARD") == "2/2"
+    ):
+        pytest.fail(
+            "throwaway: proves UI Tests Gate goes red when an extra shard fails"
+        )
